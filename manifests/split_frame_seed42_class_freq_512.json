@@ -1,0 +1,168 @@
+{
+  "manifest": "manifests/split_frame_seed42.json",
+  "img_size": 512,
+  "splits": {
+    "train": {
+      "num_images": 37082,
+      "num_pixels": 9720823808,
+      "classes": {
+        "Background": {
+          "pixel_count": 1681147016,
+          "pixel_ratio": 0.172943,
+          "image_count": 36560,
+          "image_ratio": 0.985923
+        },
+        "Sidewalk": {
+          "pixel_count": 3914487962,
+          "pixel_ratio": 0.402691,
+          "image_count": 27229,
+          "image_ratio": 0.734292
+        },
+        "Braille Block": {
+          "pixel_count": 132987229,
+          "pixel_ratio": 0.013681,
+          "image_count": 6479,
+          "image_ratio": 0.174721
+        },
+        "Roadway": {
+          "pixel_count": 375717315,
+          "pixel_ratio": 0.038651,
+          "image_count": 13635,
+          "image_ratio": 0.367699
+        },
+        "Crosswalk": {
+          "pixel_count": 201701830,
+          "pixel_ratio": 0.020749,
+          "image_count": 2786,
+          "image_ratio": 0.075131
+        },
+        "Alley": {
+          "pixel_count": 3045905662,
+          "pixel_ratio": 0.313338,
+          "image_count": 18301,
+          "image_ratio": 0.493528
+        },
+        "Bike Lane": {
+          "pixel_count": 189864623,
+          "pixel_ratio": 0.019532,
+          "image_count": 2461,
+          "image_ratio": 0.066366
+        },
+        "Caution Zone": {
+          "pixel_count": 179012171,
+          "pixel_ratio": 0.018415,
+          "image_count": 20794,
+          "image_ratio": 0.560757
+        }
+      }
+    },
+    "val": {
+      "num_images": 4635,
+      "num_pixels": 1215037440,
+      "classes": {
+        "Background": {
+          "pixel_count": 210778530,
+          "pixel_ratio": 0.173475,
+          "image_count": 4560,
+          "image_ratio": 0.983819
+        },
+        "Sidewalk": {
+          "pixel_count": 500851764,
+          "pixel_ratio": 0.412211,
+          "image_count": 3422,
+          "image_ratio": 0.738296
+        },
+        "Braille Block": {
+          "pixel_count": 16477551,
+          "pixel_ratio": 0.013561,
+          "image_count": 809,
+          "image_ratio": 0.174542
+        },
+        "Roadway": {
+          "pixel_count": 46902462,
+          "pixel_ratio": 0.038602,
+          "image_count": 1721,
+          "image_ratio": 0.371305
+        },
+        "Crosswalk": {
+          "pixel_count": 23400095,
+          "pixel_ratio": 0.019259,
+          "image_count": 336,
+          "image_ratio": 0.072492
+        },
+        "Alley": {
+          "pixel_count": 369631154,
+          "pixel_ratio": 0.304214,
+          "image_count": 2219,
+          "image_ratio": 0.478749
+        },
+        "Bike Lane": {
+          "pixel_count": 24301826,
+          "pixel_ratio": 0.020001,
+          "image_count": 290,
+          "image_ratio": 0.062567
+        },
+        "Caution Zone": {
+          "pixel_count": 22694058,
+          "pixel_ratio": 0.018678,
+          "image_count": 2563,
+          "image_ratio": 0.552967
+        }
+      }
+    },
+    "test": {
+      "num_images": 4635,
+      "num_pixels": 1215037440,
+      "classes": {
+        "Background": {
+          "pixel_count": 215774405,
+          "pixel_ratio": 0.177587,
+          "image_count": 4573,
+          "image_ratio": 0.986624
+        },
+        "Sidewalk": {
+          "pixel_count": 487235416,
+          "pixel_ratio": 0.401004,
+          "image_count": 3430,
+          "image_ratio": 0.740022
+        },
+        "Braille Block": {
+          "pixel_count": 15759434,
+          "pixel_ratio": 0.01297,
+          "image_count": 837,
+          "image_ratio": 0.180583
+        },
+        "Roadway": {
+          "pixel_count": 48285113,
+          "pixel_ratio": 0.03974,
+          "image_count": 1749,
+          "image_ratio": 0.377346
+        },
+        "Crosswalk": {
+          "pixel_count": 22393987,
+          "pixel_ratio": 0.018431,
+          "image_count": 353,
+          "image_ratio": 0.07616
+        },
+        "Alley": {
+          "pixel_count": 378123971,
+          "pixel_ratio": 0.311204,
+          "image_count": 2286,
+          "image_ratio": 0.493204
+        },
+        "Bike Lane": {
+          "pixel_count": 24546701,
+          "pixel_ratio": 0.020202,
+          "image_count": 334,
+          "image_ratio": 0.07206
+        },
+        "Caution Zone": {
+          "pixel_count": 22918413,
+          "pixel_ratio": 0.018862,
+          "image_count": 2636,
+          "image_ratio": 0.568716
+        }
+      }
+    }
+  }
+}

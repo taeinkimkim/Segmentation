@@ -1,0 +1,25 @@
+# ===================================================================
+# PC (학습 / 평가 / ONNX 변환)
+#   train.py, evaluate.py, run_ablation.py, make_manifest.py, class_freq.py, export_onnx.py
+#
+# 버전은 실제 실험에 사용한 가상 환경 기준 (Python 3.12, RTX 5080, CUDA 13.2)
+#
+# 설치:
+#   pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu132
+#   pip install -r requirements.txt
+#
+# Jetson용 패키지는 jetson_experiments/requirements-jetson.txt 참고
+# ===================================================================
+
+# 위 --index-url 명령으로 CUDA 빌드를 먼저 설치할 것
+torch==2.14.1
+torchvision==0.29.1
+
+numpy==2.5.2
+pillow==12.3.0
+opencv-python==5.0.0.93
+matplotlib==3.11.2
+tqdm==4.70.1
+onnx==1.23.2
+onnxscript==0.7.2
+onnxruntime==1.32.0

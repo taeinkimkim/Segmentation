@@ -1,0 +1,21 @@
+# ===================================================================
+# Jetson Orin Nano (engine 빌드 / 벤치마크 / 카메라 데모)
+#   build_engine.sh, run_jetson_bench.sh, bench_jetson.py, summarize_bench.py,
+#   run_jetson_demo.sh, demo_jetson.py, summarize_demo.py
+#
+# 설치 (시스템 Python 사용):
+#   pip install -r requirements-jetson.txt
+#
+# 확인:
+#   python3 -c "import tensorrt, cv2, numpy, PIL; from cuda.bindings import runtime; print(tensorrt.__version__, cv2.__version__)"
+# ===================================================================
+
+# CUDA Runtime 파이썬 바인딩 (bench_jetson.py의 메모리 할당 / 복사 / CUDA event)
+# major 버전을 Jetson의 CUDA major 버전에 맞출 것 (nvcc --version 또는 /usr/local/cuda/version.json)
+#   CUDA 13.x → cuda-python>=13,<14   /   CUDA 12.x → cuda-python>=12,<13
+cuda-python>=13,<14
+
+pillow
+numpy
+opencv-python
+matplotlib
