@@ -3,6 +3,8 @@
 # ===================================================================
 # Jetson 벤치마크 전체 실행 (이 스크립트는 Jetson Orin Nano에서 실행하기!)
 #
+# 실행: ./run_jetson_bench.sh [옵션]   (sh run_jetson_bench.sh 로 실행하면 안 됨: sh는 bash가 아니라서 오류 발생)
+#
 #   1. 시스템 정보 기록 (전원 모드, 클럭, JetPack/TensorRT 버전)
 #   2. tegrastats 기록 시작 (각 줄 앞에 epoch 시각을 붙임 → 측정 구간과 매칭)
 #   3. idle 구간 기록
@@ -29,8 +31,9 @@ ROOT="$(dirname "$SCRIPT_DIR")"
 
 ENGINE_DIR="${ROOT}/trained_models/engine"
 OUT_ROOT="${SCRIPT_DIR}/jetson_bench"
-DATA_ROOT="/media/mines/PortableSSD_taein/TaeinKim/인도보행 영상/서피스마스킹"
+DATA_ROOT="${ROOT}/data/surface"
 MANIFEST="${ROOT}/manifests/split_frame_seed42.json"
+SPLIT="val"       # manifest에서 사용할 split (train / val / test)
 SESSIONS=5
 WARMUP=50
 COOLDOWN=60        # 세션 사이 대기 (초)
@@ -49,6 +52,7 @@ usage() {
 옵션:
   --data-root DIR       Jetson의 데이터 폴더 (필수, manifest 경로 기준 폴더)
   --manifest FILE       분할 파일 (기본: ${MANIFEST})
+  --split NAME          train / val / test (기본: ${SPLIT})
   --sessions N          timing 세션 수 (기본: ${SESSIONS})
   --warmup N            warm-up 횟수 (기본: ${WARMUP})
   --cooldown SEC        세션 사이 대기 (기본: ${COOLDOWN})
@@ -67,6 +71,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --data-root)     DATA_ROOT="$2"; shift 2 ;;
         --manifest)      MANIFEST="$2"; shift 2 ;;
+        --split)         SPLIT="$2"; shift 2 ;;
         --sessions)      SESSIONS="$2"; shift 2 ;;
         --warmup)        WARMUP="$2"; shift 2 ;;
         --cooldown)      COOLDOWN="$2"; shift 2 ;;
@@ -85,6 +90,10 @@ if [[ -z "$DATA_ROOT" ]]; then
     echo "--data-root를 지정하세요."; usage; exit 1
 fi
 
+if [[ ! "$SPLIT" =~ ^(train|val|test)$ ]]; then
+    echo "--split은 train / val / test 중 하나: ${SPLIT}"; exit 1
+fi
+
 if [[ ${#ENGINES[@]} -eq 0 ]]; then
     shopt -s nullglob
     ENGINES=("${ENGINE_DIR}"/*.engine)
@@ -95,7 +104,7 @@ if [[ ${#ENGINES[@]} -eq 0 ]]; then
     echo "engine 파일이 없습니다: ${ENGINE_DIR}"; exit 1
 fi
 
-OUT="${OUT_ROOT}/$(date +%y%m%d_%H%M%S)"
+OUT="${OUT_ROOT}/$(date +%y%m%d_%H%M%S)_${SPLIT}"   # 예: 261205_143000_test
 mkdir -p "$OUT"
 
 # 이후 터미널 출력(stdout + stderr)을 화면에 보여주면서 run.log에도 저장
@@ -119,12 +128,12 @@ echo "label,start,end" > "$MARKS"
     echo "### display";         echo "DISPLAY=${DISPLAY:-none}, XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-none}"
     echo "### settings"
     echo "sessions=${SESSIONS} warmup=${WARMUP} cooldown=${COOLDOWN}s idle=${IDLE}s tegrastats=${TEGRA_INTERVAL}ms limit=${LIMIT}"
-    echo "manifest=${MANIFEST} data_root=${DATA_ROOT}"
+    echo "manifest=${MANIFEST} split=${SPLIT} data_root=${DATA_ROOT}"
     echo "engines:"; printf '  %s\n' "${ENGINES[@]}"
 } > "${OUT}/system_info.txt"
 
 echo "results  : ${OUT}"
-echo "engines  : ${#ENGINES[@]} | sessions ${SESSIONS} | warm-up ${WARMUP}"
+echo "engines  : ${#ENGINES[@]} | split ${SPLIT} | sessions ${SESSIONS} | warm-up ${WARMUP}"
 grep -A3 "nvpmodel -q" "${OUT}/system_info.txt" | sed -n 2,3p
 
 # -------------------------------------------------------------------
@@ -154,7 +163,7 @@ run_one() {  # run_one <engine> <session> <miou flag>
     echo "--- [session ${session}] ${name}"
     "$PYTHON" "${SCRIPT_DIR}/bench_jetson.py" \
         --engine "$engine" --out-dir "$dir" --session "$session" \
-        --manifest "$MANIFEST" --data-root "$DATA_ROOT" \
+        --manifest "$MANIFEST" --data-root "$DATA_ROOT" --split "$SPLIT" \
         --warmup "$WARMUP" --limit "$LIMIT" "$miou" \
         > "${dir}.log" 2>&1 || { mkdir -p "$(dirname "$dir")"; echo "  !! FAILED (${dir}.log)"; return; }
 
@@ -206,7 +215,8 @@ echo
 "$PYTHON" "${SCRIPT_DIR}/summarize_bench.py" "$OUT"
 
 
-# 실행 명령어 예시 (jetson_experiments/ 안에서, 결과는 jetson_experiments/jetson_bench/):
-#   bash run_jetson_bench.sh --data-root /mnt/ssd/서피스마스킹 --limit 100 --sessions 1 --idle 5 --cooldown 5   # 동작 확인
-#   bash run_jetson_bench.sh --data-root /mnt/ssd/서피스마스킹 ../trained_models/engine/*seed_17_fp16.engine     # seed 17만
-#   bash run_jetson_bench.sh --data-root /mnt/ssd/서피스마스킹                                                   # 전체
+# 실행 명령어 예시 (jetson_experiments/ 안에서, 결과는 jetson_experiments/jetson_bench/<날짜_시각>_<split>/):
+#   ./run_jetson_bench.sh --data-root /mnt/ssd/서피스마스킹 --limit 100 --sessions 1 --idle 5 --cooldown 5   # 동작 확인
+#   ./run_jetson_bench.sh --data-root /mnt/ssd/서피스마스킹 ../trained_models/engine/*seed_17_fp16.engine     # seed 17만
+#   ./run_jetson_bench.sh --data-root /mnt/ssd/서피스마스킹                                                   # 전체
+#   ./run_jetson_bench.sh --data-root ~/data/surface --split val                                           # val split으로 측정

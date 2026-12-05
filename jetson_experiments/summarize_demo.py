@@ -54,7 +54,7 @@ def main(args):
     for a, b in zip(edges[:-1], edges[1:]):
         m = (fr[:, 0] >= a) & (fr[:, 0] < b)
         n = int(m.sum())
-        row = {"t_min": (a - t0) / 60, "frames": n, "fps": n / (b - a) if b > a else None}
+        row = {"model": demo["model"], "t_min": (a - t0) / 60, "frames": n, "fps": n / (b - a) if b > a else None}
 
         if n:
             e2e = fr[m, col["e2e_ms"]]
@@ -157,11 +157,11 @@ def main(args):
         print(f"battery    : {b['battery_wh']} Wh × {b['usable_ratio']} / {b['power_w']:.2f} W = {b['runtime_h']:.2f} h ({b['power_source']})")
     print(f"window     : {w['start_local']} ~ {w['end_local']} (외부 전력계 로그를 이 구간으로 자르기)")
 
-    plot(rows, out / "timeseries.png")
+    plot(rows, out / "timeseries.png", demo["model"])
     print(f"saved {out}/timeseries.csv, summary.json")
 
 
-def plot(rows, path):
+def plot(rows, path, model=""):
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -192,6 +192,8 @@ def plot(rows, path):
         if len(lines) > 1:
             ax.legend(fontsize=8, loc="best")
     axes[-1].set_xlabel("Time (min)")
+    if model:
+        fig.suptitle(model, fontsize=10)
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     print(f"saved {path}")
@@ -214,6 +216,6 @@ if __name__ == "__main__":
 
 """
 실행 명령어 예시 (jetson_experiments/ 안에서):
-    python3 summarize_demo.py jetson_demo/<날짜_시각>
-    python3 summarize_demo.py jetson_demo/<날짜_시각> --battery-wh 74 --system-power-w 11.3   # 외부 전력계 평균값으로 배터리 추정
+    python3 summarize_demo.py jetson_demo/<날짜_시각>_<모델>
+    python3 summarize_demo.py jetson_demo/<날짜_시각>_<모델> --battery-wh 74 --system-power-w 11.3   # 외부 전력계 평균값으로 배터리 추정
 """

@@ -21,7 +21,7 @@ AXES = {
     # "W_bifpn": [64, 96, 128, 160],
     # "D_bifpn": [1, 2, 3, 4, 5],
     # "W_class": [32, 64, 96, 128],
-    "D_class": [1, 2, 3, 4],
+    # "D_class": [1, 2, 3, 4],
 }
 
 # ablation/grid와 별개로 항상 함께 돌릴 설정
@@ -33,6 +33,9 @@ EXTRA_CONFIGS = [
 COMMON_ARGS = ["--scheduler", "onecycle"]
 
 OUT_DIR = Path("trained_models/pt")
+
+# run 이름 뒤에 붙일 꼬리표 (--suffix로 지정, 예: "patience3" → ..._seed_17_patience3)
+SUFFIX = ""
 
 
 # ===================================================================
@@ -66,7 +69,8 @@ def build_configs(mode: str) -> list:
 
 
 def run_name(cfg: dict, seed: int) -> str:
-    return f"effdet_seg_{cfg['W_bifpn']}_{cfg['D_bifpn']}_{cfg['W_class']}_{cfg['D_class']}_seed_{seed}"
+    name = f"effdet_seg_{cfg['W_bifpn']}_{cfg['D_bifpn']}_{cfg['W_class']}_{cfg['D_class']}_seed_{seed}"
+    return f"{name}_{SUFFIX}" if SUFFIX else name
 
 
 def config_tag(cfg: dict) -> str:
@@ -221,15 +225,18 @@ def parse_args():
     parser.add_argument("--seeds", type=int, nargs="+", default=SEEDS)
     parser.add_argument("--dry-run", action="store_true", help="실행할 명령어만 출력")
     parser.add_argument("--summary-only", action="store_true", help="학습 없이 결과 요약만")
+    parser.add_argument("--suffix", default="",
+                        help="run 이름 / 요약 파일 이름 뒤에 붙일 꼬리표 (예: patience3)")
 
     return parser.parse_known_args()
 
 
 def main():
-    global SEEDS
+    global SEEDS, SUFFIX
 
     args, extra_args = parse_args()
     SEEDS = args.seeds
+    SUFFIX = args.suffix
 
     configs = build_configs(args.mode)
     jobs = [(cfg, seed) for cfg in configs for seed in SEEDS]
@@ -243,7 +250,8 @@ def main():
         ExperimentRunner(extra_args, args.dry_run).run(jobs)
 
     if not args.dry_run:
-        summarize(configs, OUT_DIR / f"{args.mode}_summary.csv")
+        tag = f"_{SUFFIX}" if SUFFIX else ""
+        summarize(configs, OUT_DIR / f"{args.mode}_summary{tag}.csv")
 
 
 if __name__ == "__main__":
@@ -257,6 +265,7 @@ if __name__ == "__main__":
     python run_ablation.py --mode grid               # 모든 조합 240개 실행
     python run_ablation.py --epochs 30               # train.py 인자 추가 전달
     python run_ablation.py --summary-only            # 학습 없이 결과 요약만
+    python run_ablation.py --patience 3 --suffix patience3   # ..._seed_17_patience3 이름으로 저장
 
     # 터미널을 닫아도 계속 돌게 하려면
     nohup python run_ablation.py > ablation.log 2>&1 &

@@ -4,6 +4,8 @@
 # ONNX(.onnx) → TensorRT engine(.engine) 변환 (trtexec 사용)
 #
 # 이 스크립트는 Jetson Orin Nano에서 실행하기!
+#
+# 실행: ./build_engine.sh [옵션]   (sh build_engine.sh 로 실행하면 안 됨: sh는 bash가 아니라서 오류 발생)
 # ===================================================================
 
 set -uo pipefail
@@ -151,7 +153,7 @@ fi
 
 
 # 실행 명령어 예시 (jetson_experiments/ 안에서):
-#   bash build_engine.sh                                         # ../trained_models/onnx/*.onnx 전부 (fp16)
-#   bash build_engine.sh ../trained_models/onnx/effdet_seg_160_3_64_3_seed_17.onnx
-#   bash build_engine.sh --precision fp32                        # fp32로 빌드
-#   TRTEXEC=/usr/src/tensorrt/bin/trtexec bash build_engine.sh   # trtexec 경로 직접 지정
+#   ./build_engine.sh                                         # ../trained_models/onnx/*.onnx 전부 (fp16)
+#   ./build_engine.sh ../trained_models/onnx/effdet_seg_160_3_64_3_seed_17.onnx
+#   ./build_engine.sh --precision fp32                        # fp32로 빌드
+#   TRTEXEC=/usr/src/tensorrt/bin/trtexec ./build_engine.sh   # trtexec 경로 직접 지정

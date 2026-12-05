@@ -3,6 +3,8 @@
 # ===================================================================
 # 실험 B: 프로토타입 end-to-end + 장시간 동작 측정 (이 스크립트는 Jetson Orin Nano에서 실행하기!)
 #
+# 실행: ./run_jetson_demo.sh [옵션]   (sh run_jetson_demo.sh 로 실행하면 안 됨: sh는 bash가 아니라서 오류 발생)
+#
 #   1. 시스템 정보 기록 (전원 모드, 클럭, 버전, 디스플레이)
 #   2. tegrastats 기록 시작 (각 줄 앞에 epoch 시각)
 #   3. idle 구간 기록 (GUI 켜진 상태, 카메라/추론 없음)
@@ -81,7 +83,13 @@ if [[ -z "${DISPLAY:-}" ]]; then
     exit 1
 fi
 
-OUT="${OUT_ROOT}/$(date +%y%m%d_%H%M%S)"
+# 모델 이름: -- 뒤에 --model을 줬으면 그 값, 아니면 engine 파일명 (demo.json의 model과 같게)
+MODEL="$(basename "$ENGINE" .engine)"
+for ((i = 0; i < ${#DEMO_ARGS[@]} - 1; i++)); do
+    [[ "${DEMO_ARGS[i]}" == "--model" ]] && MODEL="${DEMO_ARGS[i + 1]}"
+done
+
+OUT="${OUT_ROOT}/$(date +%y%m%d_%H%M%S)_${MODEL}"   # 예: 261205_143000_effdet_seg_64_3_64_3_seed_17_fp16
 mkdir -p "$OUT"
 
 # 이후 터미널 출력(stdout + stderr)을 화면에 보여주면서 run.log에도 저장
@@ -170,9 +178,9 @@ SUMMARY_ARGS=(--bin "$BIN")
 "$PYTHON" "${SCRIPT_DIR}/summarize_demo.py" "$OUT" "${SUMMARY_ARGS[@]}"
 
 
-# 실행 명령어 예시 (jetson_experiments/ 안에서, 결과는 jetson_experiments/jetson_demo/):
-#   bash run_jetson_demo.sh --engine ../trained_models/engine/<model>_fp16.engine --duration 60 --idle 5    # 동작 확인 (1분)
-#   bash run_jetson_demo.sh --engine ../trained_models/engine/<model>_fp16.engine -- --source 0 --fullscreen # 본 측정 (30분)
+# 실행 명령어 예시 (jetson_experiments/ 안에서, 결과는 jetson_experiments/jetson_demo/<날짜_시각>_<모델>/):
+#   ./run_jetson_demo.sh --engine ../trained_models/engine/<model>_fp16.engine --duration 60 --idle 5    # 동작 확인 (1분)
+#   ./run_jetson_demo.sh --engine ../trained_models/engine/<model>_fp16.engine -- --source 0 --fullscreen # 본 측정 (30분)
 #
 # 외부 전력계 평균값을 얻은 뒤 배터리 가동 시간 다시 계산:
-#   python3 summarize_demo.py jetson_demo/<날짜_시각> --battery-wh 74 --system-power-w 11.3
+#   python3 summarize_demo.py jetson_demo/<날짜_시각>_<모델> --battery-wh 74 --system-power-w 11.3

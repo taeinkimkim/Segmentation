@@ -136,7 +136,8 @@ def main(out: Path):
             tg = window_stats(samples, w["start"], w["end"])
             n = r["num_images"]
 
-            row = {"model": model, "session": s, "num_images": n, "duration_s": w["duration_s"]}
+            row = {"model": model, "split": r.get("split"), "session": s, "num_images": n,
+                   "duration_s": w["duration_s"]}
             for stage, stat in LAT_KEYS:
                 row[f"{stage}_{stat}_ms"] = r["latency_ms"][stage][stat]
             row["fps_e2e"] = r["fps_e2e"]
@@ -163,12 +164,13 @@ def main(out: Path):
 
         summ = {
             "model": model,
+            "split": any_r.get("split"),
             "n_sessions": len(timing),
             "num_images": any_r["num_images"],
             "miou": acc.get("miou"),
             "pixel_acc": acc.get("pixel_acc"),
         }
-        for key in [k for k in session_rows[-1] if k not in ("model", "session", "num_images", "miou")]:
+        for key in [k for k in session_rows[-1] if k not in ("model", "split", "session", "num_images", "miou")]:
             m, sd = mean_std(r.get(key) for r in timing)
             summ[f"{key}"] = m
             summ[f"{key}_std"] = sd
@@ -211,9 +213,9 @@ def print_table(rows: list, idle_w):
         return "-" if v is None else format(v, fmt)
 
     print(f"idle VDD_IN: {num(idle_w, '.2f')} W")
-    print(f"{'model':<34}{'mIoU':>8}{'e2e mean':>16}{'e2e P99':>16}{'compute':>16}{'FPS':>8}{'W':>7}{'mJ/f':>8}")
+    print(f"{'model':<34}{'split':<7}{'mIoU':>8}{'e2e mean':>16}{'e2e P99':>16}{'compute':>16}{'FPS':>8}{'W':>7}{'mJ/f':>8}")
     for r in rows:
-        print(f"{r['model'][:33]:<34}{num(r['miou'], '.4f'):>8}{ms(r, 'e2e_mean_ms'):>16}"
+        print(f"{r['model'][:33]:<34}{r.get('split') or '-':<7}{num(r['miou'], '.4f'):>8}{ms(r, 'e2e_mean_ms'):>16}"
               f"{ms(r, 'e2e_p99_ms'):>16}{ms(r, 'compute_mean_ms'):>16}{num(r.get('fps_e2e'), '.1f'):>8}"
               f"{num(r.get('power_avg_w'), '.2f'):>7}{num(r.get('energy_mj_per_frame'), '.1f'):>8}")
 
