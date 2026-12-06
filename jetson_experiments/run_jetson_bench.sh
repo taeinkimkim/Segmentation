@@ -9,7 +9,9 @@
 #   2. tegrastats 기록 시작 (각 줄 앞에 epoch 시각을 붙임 → 측정 구간과 매칭)
 #   3. idle 구간 기록
 #   4. engine마다 accuracy pass 1회 (session 0: mIoU 계산, 지연시간 통계에는 미사용)
+#      → 모든 seed의 engine (seed별 mIoU → 구성별 mean ± std)
 #   5. timing session 1..N 반복 (세션마다 engine 순서를 섞고, 프로세스를 새로 띄움)
+#      → 구성당 engine 1개만 (--timing-seed, 기본 seed 17). 지연시간은 seed와 거의 무관하므로
 #   6. idle 구간 기록 → tegrastats 종료 → summarize_bench.py로 집계
 #
 # 측정 전 준비 (스크립트가 대신하지 않음):
@@ -35,6 +37,7 @@ DATA_ROOT="${ROOT}/data/surface"
 MANIFEST="${ROOT}/manifests/split_frame_seed42.json"
 SPLIT="val"       # manifest에서 사용할 split (train / val / test)
 SESSIONS=3
+TIMING_SEED=17     # timing 세션에 쓸 seed (구성당 이 seed의 engine 1개), all이면 모든 engine
 WARMUP=50
 COOLDOWN=60        # 세션 사이 대기 (초)
 IDLE=60            # 시작 전 idle 기록 (초), 끝난 뒤에는 IDLE/2
@@ -54,6 +57,8 @@ usage() {
   --manifest FILE       분할 파일 (기본: ${MANIFEST})
   --split NAME          train / val / test (기본: ${SPLIT})
   --sessions N          timing 세션 수 (기본: ${SESSIONS})
+  --timing-seed N|all   timing 세션에 쓸 seed (기본: ${TIMING_SEED}). 구성에 이 seed가 없으면
+                        그 구성의 첫 번째 engine 사용. all: 모든 engine으로 timing
   --warmup N            warm-up 횟수 (기본: ${WARMUP})
   --cooldown SEC        세션 사이 대기 (기본: ${COOLDOWN})
   --idle SEC            시작 전 idle 기록 시간 (기본: ${IDLE})
@@ -73,6 +78,7 @@ while [[ $# -gt 0 ]]; do
         --manifest)      MANIFEST="$2"; shift 2 ;;
         --split)         SPLIT="$2"; shift 2 ;;
         --sessions)      SESSIONS="$2"; shift 2 ;;
+        --timing-seed)   TIMING_SEED="$2"; shift 2 ;;
         --warmup)        WARMUP="$2"; shift 2 ;;
         --cooldown)      COOLDOWN="$2"; shift 2 ;;
         --idle)          IDLE="$2"; shift 2 ;;
@@ -104,6 +110,36 @@ if [[ ${#ENGINES[@]} -eq 0 ]]; then
     echo "engine 파일이 없습니다: ${ENGINE_DIR}"; exit 1
 fi
 
+# -------------------------------------------------------------------
+# timing 세션용 engine: 구성(engine 이름에서 _seed_<N> 을 뺀 것)당 1개
+#   예: effdet_seg_64_3_64_3_seed_17_fp16 → 구성 effdet_seg_64_3_64_3_fp16
+# -------------------------------------------------------------------
+if [[ "$TIMING_SEED" == "all" ]]; then
+    TIMING_ENGINES=("${ENGINES[@]}")
+else
+    declare -A PICK=()
+    CONFIG_ORDER=()
+    for engine in "${ENGINES[@]}"; do
+        name="$(basename "$engine" .engine)"
+        config="$(sed -E 's/_seed_[0-9]+//' <<< "$name")"
+        if [[ -z "${PICK[$config]+x}" ]]; then
+            CONFIG_ORDER+=("$config")
+            PICK[$config]="$engine"
+        elif [[ "$name" =~ _seed_${TIMING_SEED}(_|$) ]]; then
+            PICK[$config]="$engine"
+        fi
+    done
+
+    TIMING_ENGINES=()
+    for config in "${CONFIG_ORDER[@]}"; do
+        engine="${PICK[$config]}"
+        if [[ ! "$(basename "$engine" .engine)" =~ _seed_${TIMING_SEED}(_|$) ]]; then
+            echo "!! ${config}: seed ${TIMING_SEED} engine이 없어 $(basename "$engine")로 timing"
+        fi
+        TIMING_ENGINES+=("$engine")
+    done
+fi
+
 OUT="${OUT_ROOT}/$(date +%y%m%d_%H%M%S)_${SPLIT}"   # 예: 261205_143000_test
 mkdir -p "$OUT"
 
@@ -127,13 +163,14 @@ echo "label,start,end" > "$MARKS"
     sudo -n jetson_clocks --show 2>&1 || echo "(sudo 권한 필요: sudo jetson_clocks --show 결과를 직접 기록하세요)"
     echo "### display";         echo "DISPLAY=${DISPLAY:-none}, XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-none}"
     echo "### settings"
-    echo "sessions=${SESSIONS} warmup=${WARMUP} cooldown=${COOLDOWN}s idle=${IDLE}s tegrastats=${TEGRA_INTERVAL}ms limit=${LIMIT}"
+    echo "sessions=${SESSIONS} timing_seed=${TIMING_SEED} warmup=${WARMUP} cooldown=${COOLDOWN}s idle=${IDLE}s tegrastats=${TEGRA_INTERVAL}ms limit=${LIMIT}"
     echo "manifest=${MANIFEST} split=${SPLIT} data_root=${DATA_ROOT}"
-    echo "engines:"; printf '  %s\n' "${ENGINES[@]}"
+    echo "engines (accuracy, session 0):"; printf '  %s\n' "${ENGINES[@]}"
+    echo "engines (timing, session 1..${SESSIONS}):"; printf '  %s\n' "${TIMING_ENGINES[@]}"
 } > "${OUT}/system_info.txt"
 
 echo "results  : ${OUT}"
-echo "engines  : ${#ENGINES[@]} | split ${SPLIT} | sessions ${SESSIONS} | warm-up ${WARMUP}"
+echo "engines  : ${#ENGINES[@]} (accuracy) / ${#TIMING_ENGINES[@]} (timing, seed ${TIMING_SEED}) | split ${SPLIT} | sessions ${SESSIONS} | warm-up ${WARMUP}"
 grep -A3 "nvpmodel -q" "${OUT}/system_info.txt" | sed -n 2,3p
 
 # -------------------------------------------------------------------
@@ -189,11 +226,11 @@ if [[ $SKIP_ACCURACY -eq 0 ]]; then
 fi
 
 # -------------------------------------------------------------------
-# 5. timing sessions (세션마다 engine 순서 섞기)
+# 5. timing sessions (구성당 engine 1개, 세션마다 순서 섞기)
 # -------------------------------------------------------------------
 for s in $(seq 1 "$SESSIONS"); do
     echo; echo "=== timing session ${s}/${SESSIONS} ==="
-    mapfile -t ORDER < <(printf '%s\n' "${ENGINES[@]}" | shuf)
+    mapfile -t ORDER < <(printf '%s\n' "${TIMING_ENGINES[@]}" | shuf)
 
     for engine in "${ORDER[@]}"; do
         mkdir -p "${OUT}/$(basename "$engine" .engine)"
@@ -220,3 +257,5 @@ echo
 #   ./run_jetson_bench.sh --data-root /mnt/ssd/서피스마스킹 ../trained_models/engine/*seed_17_fp16.engine     # seed 17만
 #   ./run_jetson_bench.sh --data-root /mnt/ssd/서피스마스킹                                                   # 전체
 #   ./run_jetson_bench.sh --data-root ~/data/surface --split val                                           # val split으로 측정
+#   ./run_jetson_bench.sh --data-root ~/data/surface --timing-seed 42                                      # timing은 seed 42 engine으로
+#   ./run_jetson_bench.sh --data-root ~/data/surface --timing-seed all                                     # 모든 engine으로 timing (이전 방식)

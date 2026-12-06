@@ -2,9 +2,14 @@
 run_jetson_bench.sh 결과 집계
 
 입력: <out>/<model>/session_<k>/session.json, <out>/tegrastats.log, <out>/marks.csv
+구성 = engine 이름에서 _seed_<N>을 뺀 것 (예: effdet_seg_64_3_64_3_seed_17_fp16 → effdet_seg_64_3_64_3_fp16)
+
 출력:
-    summary.csv   모델별 1행. 지연시간/FPS/전력은 timing 세션(1..N)의 mean ± std, mIoU는 session 0
-    sessions.csv  모델 × 세션별 원값 (세션 간 변동 확인용)
+    summary.csv   구성별 1행
+                    miou, pixel_acc : 구성의 모든 seed engine의 session 0 값 → mean ± std (seed 간)
+                    지연시간/FPS/전력: timing 세션(1..N)의 mean ± std (세션 간, 보통 구성당 seed 1개 engine)
+    accuracy.csv  engine(seed)별 session 0 정확도 (mIoU, pixel acc, 클래스별 IoU)
+    sessions.csv  engine × 세션별 원값 (세션 간 변동 확인용)
     windows.csv   각 측정 구간의 시작/끝 시각 (외부 전력계 로그를 자를 때 사용)
 """
 
@@ -28,6 +33,16 @@ RE_GPU = re.compile(r"GR3D_FREQ (\d+)%(?:@\[?(\d+))?")
 RE_EMC = re.compile(r"EMC_FREQ (\d+)%(?:@\[?(\d+))?")
 RE_TEMP = re.compile(r"\b([a-zA-Z]\w*)@(-?[\d.]+)C\b")
 RE_POWER = re.compile(r"\b(\w+) (\d+)mW/(\d+)mW")
+RE_SEED = re.compile(r"_seed_(\d+)")
+
+
+def config_of(name: str) -> str:
+    return RE_SEED.sub("", name)
+
+
+def seed_of(name: str):
+    m = RE_SEED.search(name)
+    return int(m.group(1)) if m else None
 
 
 # ===================================================================
@@ -126,18 +141,23 @@ def main(out: Path):
         r = json.loads(p.read_text())
         sessions[r["model"]][r["session"]] = r
 
-    session_rows, window_rows, summary_rows = [], [], []
+    session_rows, window_rows, acc_rows, summary_rows = [], [], [], []
+    timing_by_config = defaultdict(list)  # 구성 → timing 세션 행
+    acc_by_config = defaultdict(list)     # 구성 → seed별 session 0 metrics
+    info_by_config = {}                   # 구성 → timing engine의 session.json (engine 크기 등)
+    split_by_config = {}
 
     for model, by_s in sorted(sessions.items()):
-        timing = []
+        config = config_of(model)
+        split_by_config.setdefault(config, next(iter(by_s.values())).get("split"))
 
         for s, r in sorted(by_s.items()):
             w = r["wall_clock"]
             tg = window_stats(samples, w["start"], w["end"])
             n = r["num_images"]
 
-            row = {"model": model, "split": r.get("split"), "session": s, "num_images": n,
-                   "duration_s": w["duration_s"]}
+            row = {"model": model, "config": config, "seed": seed_of(model), "split": r.get("split"),
+                   "session": s, "num_images": n, "duration_s": w["duration_s"]}
             for stage, stat in LAT_KEYS:
                 row[f"{stage}_{stat}_ms"] = r["latency_ms"][stage][stat]
             row["fps_e2e"] = r["fps_e2e"]
@@ -157,27 +177,49 @@ def main(out: Path):
             window_rows.append({"model": model, "session": s, "start": w["start"], "end": w["end"],
                                 "start_local": w["start_local"], "end_local": w["end_local"]})
             if s > 0:
-                timing.append(row)
+                timing_by_config[config].append(row)
+                info_by_config.setdefault(config, r)
 
-        any_r = next(iter(by_s.values()))
-        acc = by_s.get(0, {}).get("metrics", {})
+        if "metrics" in by_s.get(0, {}):
+            m = by_s[0]["metrics"]
+            acc_by_config[config].append(m)
+            acc_row = {"model": model, "config": config, "seed": seed_of(model), "split": by_s[0].get("split"),
+                       "miou": m.get("miou"), "pixel_acc": m.get("pixel_acc")}
+            for cls, v in m.get("per_class", {}).items():
+                acc_row[f"iou_{cls}"] = v.get("iou") if isinstance(v, dict) else v
+            acc_rows.append(acc_row)
+
+    lat_keys = [k for k in (session_rows[-1] if session_rows else {})
+                if k not in ("model", "config", "seed", "split", "session", "num_images", "miou")]
+
+    for config in sorted(set(timing_by_config) | set(acc_by_config)):
+        timing = timing_by_config.get(config, [])
+        accs = acc_by_config.get(config, [])
+        seeds = sorted({r["seed"] for r in acc_rows if r["config"] == config and r["seed"] is not None})
+
+        miou, miou_sd = mean_std(a.get("miou") for a in accs)
+        pacc, pacc_sd = mean_std(a.get("pixel_acc") for a in accs)
 
         summ = {
-            "model": model,
-            "split": any_r.get("split"),
+            "model": config,
+            "split": split_by_config.get(config),
+            "n_seeds": len(accs),
+            "seeds": " ".join(map(str, seeds)),
+            "miou": miou, "miou_std": miou_sd,
+            "pixel_acc": pacc, "pixel_acc_std": pacc_sd,
+            "timing_engines": " ".join(sorted({r["model"] for r in timing})),
             "n_sessions": len(timing),
-            "num_images": any_r["num_images"],
-            "miou": acc.get("miou"),
-            "pixel_acc": acc.get("pixel_acc"),
+            "num_images": timing[0]["num_images"] if timing else None,
         }
-        for key in [k for k in session_rows[-1] if k not in ("model", "split", "session", "num_images", "miou")]:
+        for key in lat_keys:
             m, sd = mean_std(r.get(key) for r in timing)
-            summ[f"{key}"] = m
+            summ[key] = m
             summ[f"{key}_std"] = sd
 
-        info = any_r["engine_info"]
-        summ["engine_mb"] = info["engine_file_bytes"] / 2 ** 20
-        summ["engine_device_mem_mb"] = info["engine_device_memory_bytes"] / 2 ** 20
+        info = info_by_config.get(config)
+        if info:
+            summ["engine_mb"] = info["engine_info"]["engine_file_bytes"] / 2 ** 20
+            summ["engine_device_mem_mb"] = info["engine_info"]["engine_device_memory_bytes"] / 2 ** 20
         if idle_ram is not None and summ.get("ram_peak_mb") is not None:
             summ["ram_delta_mb"] = summ["ram_peak_mb"] - idle_ram
 
@@ -185,12 +227,13 @@ def main(out: Path):
 
     write_csv(out / "sessions.csv", session_rows)
     write_csv(out / "windows.csv", window_rows)
+    write_csv(out / "accuracy.csv", acc_rows)
     write_csv(out / "summary.csv", summary_rows)
     (out / "summary.json").write_text(json.dumps(
         {"idle": idle, "models": summary_rows}, indent=2, ensure_ascii=False))
 
     print_table(summary_rows, idle_w)
-    print(f"\nsaved {out}/summary.csv, sessions.csv, windows.csv, summary.json")
+    print(f"\nsaved {out}/summary.csv, accuracy.csv, sessions.csv, windows.csv, summary.json")
 
 
 def write_csv(path: Path, rows: list):
@@ -213,9 +256,11 @@ def print_table(rows: list, idle_w):
         return "-" if v is None else format(v, fmt)
 
     print(f"idle VDD_IN: {num(idle_w, '.2f')} W")
-    print(f"{'model':<34}{'split':<7}{'mIoU':>8}{'e2e mean':>16}{'e2e P99':>16}{'compute':>16}{'FPS':>8}{'W':>7}{'mJ/f':>8}")
+    print(f"{'model':<34}{'split':<7}{'seeds':>6}{'mIoU':>16}{'sess':>5}{'e2e mean':>16}{'e2e P99':>16}{'compute':>16}{'FPS':>8}{'W':>7}{'mJ/f':>8}")
     for r in rows:
-        print(f"{r['model'][:33]:<34}{r.get('split') or '-':<7}{num(r['miou'], '.4f'):>8}{ms(r, 'e2e_mean_ms'):>16}"
+        miou = "-" if r["miou"] is None else f"{r['miou']:.4f}±{r['miou_std']:.4f}"
+        print(f"{r['model'][:33]:<34}{r.get('split') or '-':<7}{r['n_seeds']:>6}{miou:>16}{r['n_sessions']:>5}"
+              f"{ms(r, 'e2e_mean_ms'):>16}"
               f"{ms(r, 'e2e_p99_ms'):>16}{ms(r, 'compute_mean_ms'):>16}{num(r.get('fps_e2e'), '.1f'):>8}"
               f"{num(r.get('power_avg_w'), '.2f'):>7}{num(r.get('energy_mj_per_frame'), '.1f'):>8}")
 
