@@ -12,7 +12,7 @@ from seg.visualize import Visualizer, plot_confusion_matrix
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="EfficientDet-Seg evaluation")
+    parser = argparse.ArgumentParser(description="Segmentation evaluation (train.py 결과 폴더의 config.json으로 모델 복원)")
 
     parser.add_argument("--run-dir", required=True,
                         help="train.py 결과 폴더 (config.json, manifest.json 포함)")
@@ -53,7 +53,7 @@ def main():
     ckpt = Path(args.checkpoint or run_dir / "best.pt")
     model.load_state_dict(torch.load(ckpt, map_location=device))
 
-    print(f"Loaded {ckpt} | split={args.split} ({len(pairs)} images) | device={device}")
+    print(f"Loaded {ckpt} | arch={cfg.model.arch} | split={args.split} ({len(pairs)} images) | device={device}")
 
     # 4. 평가
     vis = None
@@ -87,6 +87,7 @@ if __name__ == "__main__":
 
 """
 실행 명령어 예시:
-    python evaluate.py --run-dir trained_models/pt/effdet_b0_v1
-    python evaluate.py --run-dir trained_models/pt/effdet_b0_v1 --split test --save-vis 30
+    python evaluate.py --run-dir trained_models/pt/effdet_seg_96_2_32_2_seed_42
+    python evaluate.py --run-dir trained_models/pt/effdet_seg_96_2_32_2_seed_42 --split test --save-vis 30
+    python evaluate.py --run-dir trained_models/pt/pidnet_s_seed_17 --split test   # 비교 모델
 """

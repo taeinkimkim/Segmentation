@@ -8,7 +8,7 @@ from seg.engine import Evaluator, Trainer
 from seg.labels import LabelEncoder, N_CLASSES
 from seg.manifest import Manifest
 from seg.metrics import SegMetrics, save_metrics_json
-from seg.model import build_model
+from seg.model import ARCH_INFO, build_model
 from seg.utils import count_params, get_logger, seed_everything
 from seg.visualize import plot_confusion_matrix
 
@@ -58,7 +58,7 @@ def main():
     # 3. 모델
     model = build_model(cfg.model, cfg.data.img_size)
     logger.info(
-        f"Model: EfficientDet-Seg ({cfg.model.backbone_name}), "
+        f"Model: {ARCH_INFO[cfg.model.arch]}, "
         f"{count_params(model):.2f}M params, {N_CLASSES} classes"
     )
 
@@ -93,26 +93,16 @@ if __name__ == "__main__":
 
 """
 실행 명령어 예시:
-    python train.py \
-        --no-hflip --no-color-jitter \
-        --W-bifpn 96 --D-bifpn 2 \
-        --W-class 32 --D-class 2 \
-        --scheduler onecycle \
-        --seed 42 \
-        --run-name effdet_seg_no_aug_96_2_32_2_seed_42
+    # 비교 모델 (--arch: effdet_seg(기본) / fast_scnn / bisenetv1 / pidnet_s)
+    python train.py --arch fast_scnn --scheduler onecycle --seed 17 --run-name fast_scnn_seed_17
+    python train.py --arch bisenetv1 --scheduler onecycle --seed 17 --run-name bisenetv1_seed_17
+    python train.py --arch pidnet_s  --scheduler onecycle --seed 17 --run-name pidnet_s_seed_17
 
     python train.py \
+        --arch effdet_seg \
         --W-bifpn 96 --D-bifpn 2 \
         --W-class 32 --D-class 2 \
         --scheduler onecycle \
         --seed 42 \
         --run-name effdet_seg_96_2_32_2_seed_42
-
-    python train.py \
-        --no-hflip --no-color-jitter \
-        --W-bifpn 96 --D-bifpn 2 \
-        --W-class 32 --D-class 2 \
-        --scheduler none \
-        --seed 42 \
-        --run-name effdet_seg_no_aug_96_2_32_2_no_sche_seed_42
 """

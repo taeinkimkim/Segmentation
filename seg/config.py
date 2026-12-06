@@ -20,9 +20,12 @@ class DataConfig:
 
 @dataclass
 class ModelConfig:
-    backbone_name: str = "efficientnet_b0"
-    backbone_pretrained: bool = True
+    arch: str = "effdet_seg"  # effdet_seg / fast_scnn / bisenetv1 / pidnet_s (seg/model.py)
 
+    backbone_name: str = "efficientnet_b0"
+    backbone_pretrained: bool = True  # ImageNet 사전학습 가중치 사용 (fast_scnn은 해당 없음)
+
+    # 아래 4개는 arch=effdet_seg에서만 사용
     W_bifpn: int = 96
     D_bifpn: int = 2
 
@@ -43,6 +46,13 @@ class TrainConfig:
     out_dir: str = "trained_models/pt"
     run_name: str = ""
     resume: str = ""
+
+
+# 정해진 값 중에서만 고를 수 있는 옵션
+CHOICES = {
+    "arch": ["effdet_seg", "fast_scnn", "bisenetv1", "pidnet_s"],
+    "scheduler": ["none", "onecycle"],
+}
 
 
 @dataclass
@@ -81,7 +91,7 @@ class Config:
         sections = [cfg.data, cfg.model, cfg.train]
 
         # 1. 모든 설정 필드를 --옵션으로 등록 (예: batch_size → --batch-size)
-        parser = argparse.ArgumentParser(description="EfficientDet-Seg training")
+        parser = argparse.ArgumentParser(description="Segmentation training (EfficientDet-Seg / Fast-SCNN / BiSeNetV1 / PIDNet-S)")
 
         for section in sections:
             for f in fields(section):
@@ -96,6 +106,7 @@ class Config:
                 else:
                     parser.add_argument(
                         flag, dest=f.name, default=default, type=type(default),
+                        choices=CHOICES.get(f.name),
                     )
 
         # 2. 입력받은 값을 Config에 반영
@@ -113,6 +124,6 @@ class Config:
             cfg.train.run_name = resume_dir.name
 
         elif not cfg.train.run_name:
-            cfg.train.run_name = datetime.now().strftime("effdet_seg_%y%m%d_%H%M")
+            cfg.train.run_name = f"{cfg.model.arch}_" + datetime.now().strftime("%y%m%d_%H%M")
 
         return cfg

@@ -111,9 +111,9 @@ class AttentionRefinementModule(nn.Module):
 
 
 class ContextPath(nn.Module):
-    def __init__(self):
+    def __init__(self, pretrained=True):
         super(ContextPath, self).__init__()
-        self.resnet = Resnet18()
+        self.resnet = Resnet18(pretrained=pretrained)
         self.arm16 = AttentionRefinementModule(256, 128)
         self.arm32 = AttentionRefinementModule(512, 128)
         self.conv_head32 = ConvBNReLU(128, 128, ks=3, stride=1, padding=1)
@@ -222,9 +222,9 @@ class FeatureFusionModule(nn.Module):
 
 class BiSeNetV1(nn.Module):
 
-    def __init__(self, n_classes=8):
+    def __init__(self, n_classes=8, pretrained=True):
         super(BiSeNetV1, self).__init__()
-        self.cp = ContextPath()
+        self.cp = ContextPath(pretrained=pretrained)
         self.sp = SpatialPath()
         self.ffm = FeatureFusionModule(256, 256)
         self.conv_out = BiSeNetOutput(256, 128, n_classes, up_factor=8)

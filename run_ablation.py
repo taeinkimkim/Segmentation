@@ -18,8 +18,8 @@ BASELINE = {"W_bifpn": 64, "D_bifpn": 3, "W_class": 64, "D_class": 3}
 # 바꿔볼 값 (ablation: 한 번에 한 축만 변경 / grid: 모든 조합)
 # 주석 처리된 축은 BASELINE 값으로 고정
 AXES = {
-    "W_bifpn": [64, 96, 128, 160],
-    # "D_bifpn": [1, 2, 3, 4, 5],
+    # "W_bifpn": [64, 96, 128, 160],
+    "D_bifpn": [1, 2, 3, 4, 5],
     # "W_class": [32, 64, 96, 128],
     # "D_class": [1, 2, 3, 4],
 }
@@ -28,6 +28,10 @@ AXES = {
 EXTRA_CONFIGS = [
     # {"W_bifpn": 96, "D_bifpn": 2, "W_class": 32, "D_class": 2},
 ]
+
+# --mode baselines: 비교용 경량 segmentation 모델 (train.py --arch 값)
+#   학습 조건(데이터, 입력 크기, optimizer, scheduler, 증강)은 EfficientDet-Seg와 동일
+BASELINE_ARCHS = ["fast_scnn", "bisenetv1", "pidnet_s"]
 
 # 모든 실험에 공통으로 붙는 train.py 인자
 COMMON_ARGS = ["--scheduler", "onecycle"]
@@ -42,6 +46,9 @@ SUFFIX = ""
 # 실험 목록 만들기
 # ===================================================================
 def build_configs(mode: str) -> list:
+    if mode == "baselines":
+        return [{"arch": arch} for arch in BASELINE_ARCHS]
+
     if mode == "ablation":
         # baseline에서 한 축씩만 바꾼 설정들
         configs = [dict(BASELINE)]
@@ -68,13 +75,35 @@ def build_configs(mode: str) -> list:
     return unique
 
 
+def is_effdet(cfg: dict) -> bool:
+    return cfg.get("arch", "effdet_seg") == "effdet_seg"
+
+
 def run_name(cfg: dict, seed: int) -> str:
-    name = f"effdet_seg_{cfg['W_bifpn']}_{cfg['D_bifpn']}_{cfg['W_class']}_{cfg['D_class']}_seed_{seed}"
+    if is_effdet(cfg):
+        name = f"effdet_seg_{cfg['W_bifpn']}_{cfg['D_bifpn']}_{cfg['W_class']}_{cfg['D_class']}_seed_{seed}"
+    else:
+        name = f"{cfg['arch']}_seed_{seed}"  # 예: pidnet_s_seed_17
     return f"{name}_{SUFFIX}" if SUFFIX else name
 
 
 def config_tag(cfg: dict) -> str:
-    return f"{cfg['W_bifpn']}/{cfg['D_bifpn']}/{cfg['W_class']}/{cfg['D_class']}"
+    if is_effdet(cfg):
+        return f"{cfg['W_bifpn']}/{cfg['D_bifpn']}/{cfg['W_class']}/{cfg['D_class']}"
+    return cfg["arch"]
+
+
+def model_args(cfg: dict) -> list:
+    """train.py에 넘길 모델 인자"""
+
+    if is_effdet(cfg):
+        return [
+            "--W-bifpn", str(cfg["W_bifpn"]),
+            "--D-bifpn", str(cfg["D_bifpn"]),
+            "--W-class", str(cfg["W_class"]),
+            "--D-class", str(cfg["D_class"]),
+        ]
+    return ["--arch", cfg["arch"]]
 
 
 # ===================================================================
@@ -99,10 +128,7 @@ class ExperimentRunner:
 
         cmd = [
             sys.executable, "train.py",
-            "--W-bifpn", str(cfg["W_bifpn"]),
-            "--D-bifpn", str(cfg["D_bifpn"]),
-            "--W-class", str(cfg["W_class"]),
-            "--D-class", str(cfg["D_class"]),
+            *model_args(cfg),
             "--seed", str(seed),
             "--out-dir", str(OUT_DIR),
             "--run-name", name,
@@ -146,6 +172,8 @@ class ExperimentRunner:
 # ===================================================================
 def summarize(configs: list, out_path: Path):
     rows = []
+    # 첫 열 이름: EfficientDet 설정이면 Wb/Db/Wc/Dc, 비교 모델이면 모델 이름
+    key = "config (Wb/Db/Wc/Dc)" if all(is_effdet(c) for c in configs) else "model"
 
     for cfg in configs:
         val_mious, test_mious = [], []
@@ -171,7 +199,7 @@ def summarize(configs: list, out_path: Path):
             continue
 
         row = {
-            "config (Wb/Db/Wc/Dc)": config_tag(cfg),
+            key: config_tag(cfg),
             **cfg,
             "n_seeds": len(test_mious),
             "val_miou_mean": mean(val_mious),
@@ -196,7 +224,7 @@ def summarize(configs: list, out_path: Path):
     print(f"\n{'config':<18}{'seeds':>6}{'val mIoU':>18}{'test mIoU':>18}")
     for row in rows:
         print(
-            f"{row['config (Wb/Db/Wc/Dc)']:<18}{row['n_seeds']:>6}"
+            f"{row[key]:<18}{row['n_seeds']:>6}"
             f"{row['val_miou_mean']:>10.4f} ± {row['val_miou_std']:.4f}"
             f"{row['test_miou_mean']:>10.4f} ± {row['test_miou_std']:.4f}"
         )
@@ -216,12 +244,13 @@ def std(values):
 # ===================================================================
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="BiFPN / Class head ablation 실험 일괄 실행",
+        description="BiFPN / Class head ablation 및 비교 모델 실험 일괄 실행",
         epilog="알 수 없는 인자는 그대로 train.py에 전달됨 (예: --epochs 30 --batch-size 8)",
     )
 
-    parser.add_argument("--mode", default="ablation", choices=["ablation", "grid"],
-                        help="ablation: baseline에서 한 축씩 변경 / grid: 모든 조합")
+    parser.add_argument("--mode", default="ablation", choices=["ablation", "grid", "baselines"],
+                        help="ablation: baseline에서 한 축씩 변경 / grid: 모든 조합 / "
+                             "baselines: 비교 모델 (BASELINE_ARCHS)")
     parser.add_argument("--seeds", type=int, nargs="+", default=SEEDS)
     parser.add_argument("--dry-run", action="store_true", help="실행할 명령어만 출력")
     parser.add_argument("--summary-only", action="store_true", help="학습 없이 결과 요약만")
@@ -266,6 +295,10 @@ if __name__ == "__main__":
     python run_ablation.py --epochs 30               # train.py 인자 추가 전달
     python run_ablation.py --summary-only            # 학습 없이 결과 요약만
     python run_ablation.py --patience 3 --suffix patience3   # ..._seed_17_patience3 이름으로 저장
+
+    # 비교 모델 (Fast-SCNN, BiSeNetV1, PIDNet-S) x seed 3개 → fast_scnn_seed_17 등, baselines_summary.csv
+    python run_ablation.py --mode baselines --dry-run
+    python run_ablation.py --mode baselines
 
     # 터미널을 닫아도 계속 돌게 하려면
     nohup python run_ablation.py > ablation.log 2>&1 &
