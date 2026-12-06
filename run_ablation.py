@@ -252,6 +252,9 @@ def parse_args():
                         help="ablation: baseline에서 한 축씩 변경 / grid: 모든 조합 / "
                              "baselines: 비교 모델 (BASELINE_ARCHS)")
     parser.add_argument("--seeds", type=int, nargs="+", default=SEEDS)
+    parser.add_argument("--archs", nargs="+", choices=BASELINE_ARCHS, default=None,
+                        help="--mode baselines에서 이 모델만 학습 (예: --archs pidnet_s). "
+                             "요약은 항상 BASELINE_ARCHS 전체 중 끝난 run 기준")
     parser.add_argument("--dry-run", action="store_true", help="실행할 명령어만 출력")
     parser.add_argument("--summary-only", action="store_true", help="학습 없이 결과 요약만")
     parser.add_argument("--suffix", default="",
@@ -268,10 +271,16 @@ def main():
     SUFFIX = args.suffix
 
     configs = build_configs(args.mode)
-    jobs = [(cfg, seed) for cfg in configs for seed in SEEDS]
 
-    print(f"Mode: {args.mode} | {len(configs)} configs x {len(SEEDS)} seeds = {len(jobs)} runs")
-    for cfg in configs:
+    if args.archs and args.mode != "baselines":
+        sys.exit("--archs는 --mode baselines에서만 사용 가능")
+
+    # 학습할 설정 (--archs로 일부만 고를 수 있음), 요약은 configs 전체 기준
+    run_configs = [c for c in configs if not args.archs or c["arch"] in args.archs]
+    jobs = [(cfg, seed) for cfg in run_configs for seed in SEEDS]
+
+    print(f"Mode: {args.mode} | {len(run_configs)} configs x {len(SEEDS)} seeds = {len(jobs)} runs")
+    for cfg in run_configs:
         print(f"  - {config_tag(cfg)}")
     print()
 
@@ -299,6 +308,8 @@ if __name__ == "__main__":
     # 비교 모델 (Fast-SCNN, BiSeNetV1, PIDNet-S) x seed 3개 → fast_scnn_seed_17 등, baselines_summary.csv
     python run_ablation.py --mode baselines --dry-run
     python run_ablation.py --mode baselines
+    python run_ablation.py --mode baselines --archs pidnet_s                         # 특정 모델만
+    python run_ablation.py --mode baselines --archs fast_scnn bisenetv1 --seeds 17   # 여러 모델 / seed 지정
 
     # 터미널을 닫아도 계속 돌게 하려면
     nohup python run_ablation.py > ablation.log 2>&1 &
