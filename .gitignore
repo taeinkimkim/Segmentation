@@ -1,8 +1,8 @@
 /pretrained_models/
 /trained_models/
 /data/
-/jetson_bench/
-/jetson_demo/
+/jetson_experiments/jetson_bench/
+/jetson_experiments/jetson_demo/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
