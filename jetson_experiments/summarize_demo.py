@@ -5,6 +5,7 @@ run_jetson_demo.sh 결과 집계 (장시간 동작 / 발열 / 전력)
 출력:
     timeseries.csv  --bin 초 단위 구간별 FPS, 지연시간(mean/P99), 전력, 온도, GPU/EMC 클럭, RAM
     summary.json    전체 요약 + throttling 판정 + (옵션) 배터리 가동 시간 추정
+GPU 클럭: frames.csv의 gpu_mhz (demo_jetson.py가 sysfs에서 기록)를 우선 쓰고, 없으면 tegrastats GR3D 클럭을 쓴다.
     timeseries.png  시간 변화 그래프 (matplotlib이 있을 때만)
 """
 
@@ -30,6 +31,9 @@ def main(args):
     demo = json.loads((out / "demo.json").read_text())
     header, fr = load_frames(out / "frames.csv")
     col = {name: i for i, name in enumerate(header)}
+    clk_col = col.get("gpu_mhz")
+    if clk_col is not None and not np.isfinite(fr[:, clk_col]).any():
+        clk_col = None  # 기록 실패 (전부 nan)
 
     samples = parse_tegrastats(out / "tegrastats.log")
 
@@ -69,6 +73,12 @@ def main(args):
             if key in tg:
                 row[key] = tg[key]
 
+        if clk_col is not None and n:  # sysfs 클럭이 있으면 tegrastats 값 대신 사용
+            g = fr[m, clk_col]
+            g = g[np.isfinite(g)]
+            if len(g):
+                row["gpu_mhz_mean"], row["gpu_mhz_min"] = float(g.mean()), float(g.min())
+
         rows.append(row)
 
     write_csv(out / "timeseries.csv", rows)
@@ -79,10 +89,32 @@ def main(args):
     whole = window_stats(samples, t0, t1)
     first, last = rows[0], rows[-1]
 
-    gpu_all = [s["gpu_mhz"] for s in samples if t0 <= s["t"] <= t1 and "gpu_mhz" in s]
+    # GPU 클럭 → throttling 판정
+    #   jetson_clocks로 클럭이 고정된 경우(clocks_locked): 설정 최대 클럭보다 tol 이상 떨어지면 throttling
+    #   고정되지 않은 경우(DVFS): 부하에 따라 클럭이 원래 바뀌므로 판정하지 않음 (None)
+    clk_info = demo.get("gpu_clock") or {}
+    if clk_col is not None:
+        g = fr[:, clk_col]
+        gpu_all, gpu_source = g[np.isfinite(g)].tolist(), "sysfs devfreq cur_freq (per frame)"
+    else:
+        gpu_all = [s["gpu_mhz"] for s in samples if t0 <= s["t"] <= t1 and "gpu_mhz" in s]
+        gpu_source = "tegrastats GR3D_FREQ" if gpu_all else None
     gpu_max = max(gpu_all) if gpu_all else None
     gpu_min = min(gpu_all) if gpu_all else None
-    throttled = None if not gpu_all else gpu_min < gpu_max * (1 - args.throttle_tol)
+    gpu_mean = float(np.mean(gpu_all)) if gpu_all else None
+
+    locked = clk_info.get("clocks_locked")
+    ref_mhz = clk_info.get("max_freq_mhz") if locked else gpu_max
+    if not gpu_all or locked is False:
+        throttled = None
+    else:
+        throttled = gpu_min < ref_mhz * (1 - args.throttle_tol)
+    if locked is False:
+        rule = "not evaluated: GPU clocks not locked (DVFS), clock changes follow load (run sudo jetson_clocks)"
+    elif locked:
+        rule = f"GPU clock dropped more than {args.throttle_tol:.0%} below the locked max ({ref_mhz:.0f} MHz)"
+    else:
+        rule = f"GPU clock dropped more than {args.throttle_tol:.0%} below its max during the run"
 
     summary = {
         "model": demo["model"],
@@ -100,10 +132,15 @@ def main(args):
         },
         "thermal": {
             "temp_max_c": {k[5:-6]: v for k, v in whole.items() if k.startswith("temp_")},
-            "gpu_mhz_min": gpu_min, "gpu_mhz_max": gpu_max,
+            "gpu_mhz_min": gpu_min, "gpu_mhz_max": gpu_max, "gpu_mhz_mean": gpu_mean,
+            "gpu_mhz_source": gpu_source,
+            "gpu_governor": clk_info.get("governor"),
+            "gpu_clocks_locked": locked,
+            "gpu_max_freq_mhz_setting": clk_info.get("max_freq_mhz"),
+            "gpu_settings_changed_during_run": clk_info.get("settings_changed_during_run"),
             "emc_mhz_min": whole.get("emc_mhz_min"),
             "throttling_detected": throttled,
-            "throttling_rule": f"GPU clock dropped more than {args.throttle_tol:.0%} below its max during the run",
+            "throttling_rule": rule,
         },
         "power_module_tegrastats": {
             "idle_w": idle_w,
@@ -149,7 +186,10 @@ def main(args):
     print("stages     : " + " | ".join(f"{k} {v:.2f}" for k, v in summary["stage_mean_ms"].items()
                                      if k not in ("e2e", "interval")))
     print(f"temp max   : " + ", ".join(f"{k} {v:.1f}C" for k, v in th["temp_max_c"].items()))
-    print(f"GPU clock  : {f(th['gpu_mhz_min'], '.0f')}~{f(th['gpu_mhz_max'], '.0f')} MHz → throttling {th['throttling_detected']}")
+    print(f"GPU clock  : {f(th['gpu_mhz_min'], '.0f')}~{f(th['gpu_mhz_max'], '.0f')} MHz (locked {th['gpu_clocks_locked']},"
+          f" {th['gpu_mhz_source']}) → throttling {th['throttling_detected']}")
+    if th["gpu_clocks_locked"] is False:
+        print("             (클럭 고정 안 됨: throttling 판정 생략. 측정 전 sudo jetson_clocks 실행 권장)")
     print(f"power (mod): idle {f(pw['idle_w'], '.2f')} W | avg {f(pw['avg_w'], '.2f')} W | peak {f(pw['peak_w'], '.2f')} W"
           f" | {f(pw['energy_mj_per_frame'], '.1f')} mJ/frame")
     if "battery_estimate" in summary:

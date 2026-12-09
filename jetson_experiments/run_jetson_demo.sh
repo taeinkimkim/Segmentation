@@ -52,7 +52,7 @@ usage() {
   -h, --help            도움말
 
   -- 뒤의 옵션은 demo_jetson.py로 그대로 전달 (카메라 설정 등):
-     -- --source 0 --width 1280 --height 720 --fps 30 --fullscreen
+     -- --source 0 --width 640 --height 480 --fps 30 --fullscreen
 EOF
 }
 
@@ -183,4 +183,4 @@ SUMMARY_ARGS=(--bin "$BIN")
 #   ./run_jetson_demo.sh --engine ../trained_models/engine/<model>_fp16.engine -- --source 0 --fullscreen # 본 측정 (30분)
 #
 # 외부 전력계 평균값을 얻은 뒤 배터리 가동 시간 다시 계산:
-#   python3 summarize_demo.py jetson_demo/<날짜_시각>_<모델> --battery-wh 74 --system-power-w 11.3
+#   python3 summarize_demo.py jetson_demo/<날짜_시각>_<모델> --battery-wh 72 --system-power-w 11.3
