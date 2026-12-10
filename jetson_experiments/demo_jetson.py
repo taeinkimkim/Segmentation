@@ -158,6 +158,36 @@ def camera_info(cap, args) -> dict:
 
 
 # ===================================================================
+# 온도 기준 (throttling 시작 온도 등)
+# ===================================================================
+def thermal_trips() -> dict:
+    """
+    /sys/class/thermal/thermal_zone*/trip_point_*  →  {zone 이름: [{type, temp_c}, ...]}
+    type: active(팬 제어) / passive(클럭을 낮추는 throttling) / hot / critical(강제 종료)
+    summarize_demo.py가 tj zone의 passive/hot 중 가장 낮은 온도를 throttling 기준선으로 쓴다.
+    """
+
+    zones = {}
+    for z in sorted(Path("/sys/class/thermal").glob("thermal_zone*")):
+        try:
+            name = (z / "type").read_text().strip()
+        except OSError:
+            continue
+
+        trips = []
+        for f in sorted(z.glob("trip_point_*_temp")):
+            idx = f.name.split("_")[2]
+            try:
+                trips.append({"type": (z / f"trip_point_{idx}_type").read_text().strip(),
+                              "temp_c": int(f.read_text()) / 1000})
+            except (OSError, ValueError):
+                continue
+        zones[name] = trips
+
+    return zones
+
+
+# ===================================================================
 # 실행
 # ===================================================================
 def run(args):
@@ -312,6 +342,7 @@ def run(args):
         "fps_sustained": len(arr) / measured_s if measured_s else None,
         "latency_ms": stats,
         "gpu_clock": gpu_clock,
+        "thermal_trips": thermal_trips(),
         "engine_info": {**runner.info(), "engine_file_bytes": engine_path.stat().st_size},
         "versions": {"tensorrt": trt.__version__, "opencv": cv2.__version__, "python": platform.python_version()},
     }
