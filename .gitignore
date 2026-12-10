@@ -3,6 +3,7 @@
 /data/
 /jetson_experiments/jetson_bench/
 /jetson_experiments/jetson_demo/
+/paper_figures/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
