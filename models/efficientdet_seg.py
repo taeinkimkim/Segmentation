@@ -77,7 +77,7 @@ class ConvBNAct(nn.Module):
 
 class DepthwiseSeparableConv(nn.Module):
     """
-    EfficientDet BiFPN uses depthwise separable conv for efficiency. :contentReference[oaicite:1]{index=1}
+    EfficientDet BiFPN uses depthwise separable conv for efficiency.
     """
     def __init__(
         self,
@@ -150,7 +150,7 @@ class EfficientNetB0Backbone(nn.Module):
     """
     Produces P2..P5 from EfficientNet-B0 (stride 4,8,16,32),
     then constructs P6/P7 by strided convs (as in many EfficientDet impls).
-    EfficientDet detection uses P3..P7; for segmentation variant we keep P2..P7. :contentReference[oaicite:2]{index=2}
+    EfficientDet detection uses P3..P7; for segmentation variant we keep P2..P7.
     """
     def __init__(self, cfg: EfficientDetSegConfig):
         super().__init__()
@@ -195,7 +195,7 @@ class EfficientNetB0Backbone(nn.Module):
 class FastNormalizedFusion(nn.Module):
     """
     Fast normalized fusion:
-        O = sum_i (w_i * I_i) / (eps + sum_j w_j), with w_i >= 0 via ReLU. :contentReference[oaicite:3]{index=3}
+        O = sum_i (w_i * I_i) / (eps + sum_j w_j), with w_i >= 0 via ReLU.
     """
     def __init__(self, n_inputs: int, eps: float = 1e-4):
         super().__init__()
@@ -219,7 +219,7 @@ def _resize_to(x: torch.Tensor, ref: torch.Tensor) -> torch.Tensor:
 
 class BiFPNLayer(nn.Module):
     """
-    One BiFPN layer (top-down + bottom-up) with weighted fusion, depthwise separable conv. :contentReference[oaicite:4]{index=4}
+    One BiFPN layer (top-down + bottom-up) with weighted fusion, depthwise separable conv.
     Levels: P2..P7
     """
     def __init__(self, ch: int, cfg: EfficientDetSegConfig):
@@ -296,7 +296,7 @@ class BiFPN(nn.Module):
 # -------------------------
 class SegHead(nn.Module):
     """
-    Per EfficientDet segmentation adaptation: keep P2..P7, but use only P2 for per-pixel classification. :contentReference[oaicite:5]{index=5}
+    Per EfficientDet segmentation adaptation: keep P2..P7, but use only P2 for per-pixel classification.
     """
     def __init__(self, in_ch: int, cfg: EfficientDetSegConfig):
         super().__init__()

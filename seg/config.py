@@ -87,11 +87,17 @@ class Config:
     # ---------------------------------------------------------------
     @classmethod
     def from_args(cls, argv=None) -> "Config":
-        cfg = cls()
+        # 0. --config: 저장된 config.json(예: checkpoints/<run>/config.json)을 기본값으로 사용, 나머지 --옵션이 그 위에 덮어씀
+        pre = argparse.ArgumentParser(add_help=False)
+        pre.add_argument("--config", default="")
+        known, _ = pre.parse_known_args(argv)
+
+        cfg = cls.load(known.config) if known.config else cls()
         sections = [cfg.data, cfg.model, cfg.train]
 
         # 1. 모든 설정 필드를 --옵션으로 등록 (예: batch_size → --batch-size)
         parser = argparse.ArgumentParser(description="Segmentation training (EfficientDet-Seg / Fast-SCNN / BiSeNetV1 / PIDNet-S)")
+        parser.add_argument("--config", default="", help="config.json 경로 (예: checkpoints/<run>/config.json). 다른 --옵션이 이 값을 덮어씀")
 
         for section in sections:
             for f in fields(section):
@@ -111,6 +117,7 @@ class Config:
 
         # 2. 입력받은 값을 Config에 반영
         args = vars(parser.parse_args(argv))
+        args.pop("config")
 
         for section in sections:
             for f in fields(section):

@@ -19,7 +19,9 @@ def parse_args():
     parser.add_argument("--checkpoint", default="",
                         help="기본값: <run-dir>/best.pt")
     parser.add_argument("--manifest", default="",
-                        help="기본값: <run-dir>/manifest.json (학습 때 사용한 분할)")
+                        help="기본값: <run-dir>/manifest.json (학습 때 사용한 분할), 없으면 config.json의 manifest")
+    parser.add_argument("--data-root", default="",
+                        help="데이터 폴더 (기본: config.json → manifest에 기록된 경로). 다른 PC / 내려받은 체크포인트로 평가할 때 지정")
     parser.add_argument("--split", default="val", choices=["val", "test", "train"])
     parser.add_argument("--batch-size", type=int, default=0,
                         help="0이면 학습 설정값 사용")
@@ -42,8 +44,10 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     # 2. 데이터 (manifest의 분할 그대로 사용)
-    manifest = Manifest.load(args.manifest or run_dir / "manifest.json")
-    pairs = manifest.pairs(args.split, cfg.data.data_root)
+    #    내려받은 체크포인트처럼 run 폴더에 manifest.json이 없으면 config.json의 manifest (repo의 manifests/)
+    manifest_path = args.manifest or (run_dir / "manifest.json" if (run_dir / "manifest.json").exists() else cfg.data.manifest)
+    manifest = Manifest.load(manifest_path)
+    pairs = manifest.pairs(args.split, args.data_root or cfg.data.data_root)
     loader = build_loader(pairs, cfg.data, train=False)
 
     # 3. 모델 + 체크포인트
