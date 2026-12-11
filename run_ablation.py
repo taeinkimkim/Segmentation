@@ -18,10 +18,10 @@ BASELINE = {"W_bifpn": 64, "D_bifpn": 3, "W_class": 64, "D_class": 3}
 # 바꿔볼 값 (ablation: 한 번에 한 축만 변경 / grid: 모든 조합)
 # 주석 처리된 축은 BASELINE 값으로 고정
 AXES = {
-    # "W_bifpn": [64, 96, 128, 160],
+    "W_bifpn": [64, 96, 128, 160],
     "D_bifpn": [1, 2, 3, 4, 5],
-    # "W_class": [32, 64, 96, 128],
-    # "D_class": [1, 2, 3, 4],
+    "W_class": [32, 64, 96, 128],
+    "D_class": [1, 2, 3, 4],
 }
 
 # ablation/grid와 별개로 항상 함께 돌릴 설정
