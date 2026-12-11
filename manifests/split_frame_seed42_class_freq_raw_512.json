@@ -1,0 +1,421 @@
+{
+  "manifest": "manifests/split_frame_seed42.json",
+  "img_size": 512,
+  "level": "raw",
+  "splits": {
+    "train": {
+      "num_images": 37082,
+      "num_pixels": 9720823808,
+      "classes": {
+        "background": {
+          "pixel_count": 1681147016,
+          "pixel_ratio": 0.172943,
+          "image_count": 36560,
+          "image_ratio": 0.985923
+        },
+        "sidewalk_blocks": {
+          "pixel_count": 3153716740,
+          "pixel_ratio": 0.324429,
+          "image_count": 22318,
+          "image_ratio": 0.601855
+        },
+        "sidewalk_cement": {
+          "pixel_count": 332016245,
+          "pixel_ratio": 0.034155,
+          "image_count": 5530,
+          "image_ratio": 0.149129
+        },
+        "sidewalk_urethane": {
+          "pixel_count": 139918509,
+          "pixel_ratio": 0.014394,
+          "image_count": 1177,
+          "image_ratio": 0.03174
+        },
+        "sidewalk_asphalt": {
+          "pixel_count": 149122922,
+          "pixel_ratio": 0.015341,
+          "image_count": 1593,
+          "image_ratio": 0.042959
+        },
+        "sidewalk_soil_stone": {
+          "pixel_count": 44882921,
+          "pixel_ratio": 0.004617,
+          "image_count": 589,
+          "image_ratio": 0.015884
+        },
+        "sidewalk_damaged": {
+          "pixel_count": 32249775,
+          "pixel_ratio": 0.003318,
+          "image_count": 1831,
+          "image_ratio": 0.049377
+        },
+        "sidewalk_other": {
+          "pixel_count": 62580850,
+          "pixel_ratio": 0.006438,
+          "image_count": 698,
+          "image_ratio": 0.018823
+        },
+        "braille_guiding_block_normal": {
+          "pixel_count": 132241301,
+          "pixel_ratio": 0.013604,
+          "image_count": 6469,
+          "image_ratio": 0.174451
+        },
+        "braille_guiding_block_damaged": {
+          "pixel_count": 745928,
+          "pixel_ratio": 7.7e-05,
+          "image_count": 119,
+          "image_ratio": 0.003209
+        },
+        "roadway_normal": {
+          "pixel_count": 314039946,
+          "pixel_ratio": 0.032306,
+          "image_count": 12325,
+          "image_ratio": 0.332372
+        },
+        "roadway_crosswalk": {
+          "pixel_count": 123524573,
+          "pixel_ratio": 0.012707,
+          "image_count": 1854,
+          "image_ratio": 0.049997
+        },
+        "alley_normal": {
+          "pixel_count": 3015119500,
+          "pixel_ratio": 0.310171,
+          "image_count": 18263,
+          "image_ratio": 0.492503
+        },
+        "alley_crosswalk": {
+          "pixel_count": 78177257,
+          "pixel_ratio": 0.008042,
+          "image_count": 983,
+          "image_ratio": 0.026509
+        },
+        "alley_speed_bump": {
+          "pixel_count": 61677369,
+          "pixel_ratio": 0.006345,
+          "image_count": 1363,
+          "image_ratio": 0.036756
+        },
+        "alley_damaged": {
+          "pixel_count": 30786162,
+          "pixel_ratio": 0.003167,
+          "image_count": 1031,
+          "image_ratio": 0.027803
+        },
+        "bike_lane_normal": {
+          "pixel_count": 189864623,
+          "pixel_ratio": 0.019532,
+          "image_count": 2461,
+          "image_ratio": 0.066366
+        },
+        "caution_zone_stairs": {
+          "pixel_count": 22067307,
+          "pixel_ratio": 0.00227,
+          "image_count": 1125,
+          "image_ratio": 0.030338
+        },
+        "caution_zone_manhole": {
+          "pixel_count": 62578037,
+          "pixel_ratio": 0.006438,
+          "image_count": 11124,
+          "image_ratio": 0.299984
+        },
+        "caution_zone_tree_zone": {
+          "pixel_count": 56755088,
+          "pixel_ratio": 0.005839,
+          "image_count": 6149,
+          "image_ratio": 0.165822
+        },
+        "caution_zone_grating": {
+          "pixel_count": 30385646,
+          "pixel_ratio": 0.003126,
+          "image_count": 9037,
+          "image_ratio": 0.243703
+        },
+        "caution_zone_repair_zone": {
+          "pixel_count": 7226093,
+          "pixel_ratio": 0.000743,
+          "image_count": 134,
+          "image_ratio": 0.003614
+        }
+      }
+    },
+    "val": {
+      "num_images": 4635,
+      "num_pixels": 1215037440,
+      "classes": {
+        "background": {
+          "pixel_count": 210778530,
+          "pixel_ratio": 0.173475,
+          "image_count": 4560,
+          "image_ratio": 0.983819
+        },
+        "sidewalk_blocks": {
+          "pixel_count": 412391495,
+          "pixel_ratio": 0.339406,
+          "image_count": 2862,
+          "image_ratio": 0.617476
+        },
+        "sidewalk_cement": {
+          "pixel_count": 37030166,
+          "pixel_ratio": 0.030477,
+          "image_count": 643,
+          "image_ratio": 0.138727
+        },
+        "sidewalk_urethane": {
+          "pixel_count": 15490379,
+          "pixel_ratio": 0.012749,
+          "image_count": 136,
+          "image_ratio": 0.029342
+        },
+        "sidewalk_asphalt": {
+          "pixel_count": 19687033,
+          "pixel_ratio": 0.016203,
+          "image_count": 201,
+          "image_ratio": 0.043366
+        },
+        "sidewalk_soil_stone": {
+          "pixel_count": 5425844,
+          "pixel_ratio": 0.004466,
+          "image_count": 74,
+          "image_ratio": 0.015965
+        },
+        "sidewalk_damaged": {
+          "pixel_count": 4899877,
+          "pixel_ratio": 0.004033,
+          "image_count": 260,
+          "image_ratio": 0.056095
+        },
+        "sidewalk_other": {
+          "pixel_count": 5926970,
+          "pixel_ratio": 0.004878,
+          "image_count": 74,
+          "image_ratio": 0.015965
+        },
+        "braille_guiding_block_normal": {
+          "pixel_count": 16378471,
+          "pixel_ratio": 0.01348,
+          "image_count": 809,
+          "image_ratio": 0.174542
+        },
+        "braille_guiding_block_damaged": {
+          "pixel_count": 99080,
+          "pixel_ratio": 8.2e-05,
+          "image_count": 27,
+          "image_ratio": 0.005825
+        },
+        "roadway_normal": {
+          "pixel_count": 39708722,
+          "pixel_ratio": 0.032681,
+          "image_count": 1581,
+          "image_ratio": 0.3411
+        },
+        "roadway_crosswalk": {
+          "pixel_count": 14702554,
+          "pixel_ratio": 0.0121,
+          "image_count": 225,
+          "image_ratio": 0.048544
+        },
+        "alley_normal": {
+          "pixel_count": 366411982,
+          "pixel_ratio": 0.301564,
+          "image_count": 2218,
+          "image_ratio": 0.478533
+        },
+        "alley_crosswalk": {
+          "pixel_count": 8697541,
+          "pixel_ratio": 0.007158,
+          "image_count": 116,
+          "image_ratio": 0.025027
+        },
+        "alley_speed_bump": {
+          "pixel_count": 7193740,
+          "pixel_ratio": 0.005921,
+          "image_count": 148,
+          "image_ratio": 0.031931
+        },
+        "alley_damaged": {
+          "pixel_count": 3219172,
+          "pixel_ratio": 0.002649,
+          "image_count": 118,
+          "image_ratio": 0.025458
+        },
+        "bike_lane_normal": {
+          "pixel_count": 24301826,
+          "pixel_ratio": 0.020001,
+          "image_count": 290,
+          "image_ratio": 0.062567
+        },
+        "caution_zone_stairs": {
+          "pixel_count": 2971427,
+          "pixel_ratio": 0.002446,
+          "image_count": 142,
+          "image_ratio": 0.030636
+        },
+        "caution_zone_manhole": {
+          "pixel_count": 8041532,
+          "pixel_ratio": 0.006618,
+          "image_count": 1390,
+          "image_ratio": 0.299892
+        },
+        "caution_zone_tree_zone": {
+          "pixel_count": 6776932,
+          "pixel_ratio": 0.005578,
+          "image_count": 751,
+          "image_ratio": 0.162028
+        },
+        "caution_zone_grating": {
+          "pixel_count": 3582312,
+          "pixel_ratio": 0.002948,
+          "image_count": 1077,
+          "image_ratio": 0.232362
+        },
+        "caution_zone_repair_zone": {
+          "pixel_count": 1321855,
+          "pixel_ratio": 0.001088,
+          "image_count": 18,
+          "image_ratio": 0.003883
+        }
+      }
+    },
+    "test": {
+      "num_images": 4635,
+      "num_pixels": 1215037440,
+      "classes": {
+        "background": {
+          "pixel_count": 215774405,
+          "pixel_ratio": 0.177587,
+          "image_count": 4573,
+          "image_ratio": 0.986624
+        },
+        "sidewalk_blocks": {
+          "pixel_count": 397871824,
+          "pixel_ratio": 0.327456,
+          "image_count": 2829,
+          "image_ratio": 0.610356
+        },
+        "sidewalk_cement": {
+          "pixel_count": 36497734,
+          "pixel_ratio": 0.030038,
+          "image_count": 654,
+          "image_ratio": 0.1411
+        },
+        "sidewalk_urethane": {
+          "pixel_count": 17502472,
+          "pixel_ratio": 0.014405,
+          "image_count": 134,
+          "image_ratio": 0.02891
+        },
+        "sidewalk_asphalt": {
+          "pixel_count": 17080865,
+          "pixel_ratio": 0.014058,
+          "image_count": 191,
+          "image_ratio": 0.041208
+        },
+        "sidewalk_soil_stone": {
+          "pixel_count": 5779280,
+          "pixel_ratio": 0.004756,
+          "image_count": 86,
+          "image_ratio": 0.018554
+        },
+        "sidewalk_damaged": {
+          "pixel_count": 4159815,
+          "pixel_ratio": 0.003424,
+          "image_count": 246,
+          "image_ratio": 0.053074
+        },
+        "sidewalk_other": {
+          "pixel_count": 8343426,
+          "pixel_ratio": 0.006867,
+          "image_count": 95,
+          "image_ratio": 0.020496
+        },
+        "braille_guiding_block_normal": {
+          "pixel_count": 15692611,
+          "pixel_ratio": 0.012915,
+          "image_count": 836,
+          "image_ratio": 0.180367
+        },
+        "braille_guiding_block_damaged": {
+          "pixel_count": 66823,
+          "pixel_ratio": 5.5e-05,
+          "image_count": 14,
+          "image_ratio": 0.00302
+        },
+        "roadway_normal": {
+          "pixel_count": 39341661,
+          "pixel_ratio": 0.032379,
+          "image_count": 1577,
+          "image_ratio": 0.340237
+        },
+        "roadway_crosswalk": {
+          "pixel_count": 14275288,
+          "pixel_ratio": 0.011749,
+          "image_count": 246,
+          "image_ratio": 0.053074
+        },
+        "alley_normal": {
+          "pixel_count": 374874697,
+          "pixel_ratio": 0.308529,
+          "image_count": 2285,
+          "image_ratio": 0.492988
+        },
+        "alley_crosswalk": {
+          "pixel_count": 8118699,
+          "pixel_ratio": 0.006682,
+          "image_count": 112,
+          "image_ratio": 0.024164
+        },
+        "alley_speed_bump": {
+          "pixel_count": 8943452,
+          "pixel_ratio": 0.007361,
+          "image_count": 178,
+          "image_ratio": 0.038403
+        },
+        "alley_damaged": {
+          "pixel_count": 3249274,
+          "pixel_ratio": 0.002674,
+          "image_count": 133,
+          "image_ratio": 0.028695
+        },
+        "bike_lane_normal": {
+          "pixel_count": 24546701,
+          "pixel_ratio": 0.020202,
+          "image_count": 334,
+          "image_ratio": 0.07206
+        },
+        "caution_zone_stairs": {
+          "pixel_count": 2298717,
+          "pixel_ratio": 0.001892,
+          "image_count": 123,
+          "image_ratio": 0.026537
+        },
+        "caution_zone_manhole": {
+          "pixel_count": 8308031,
+          "pixel_ratio": 0.006838,
+          "image_count": 1405,
+          "image_ratio": 0.303128
+        },
+        "caution_zone_tree_zone": {
+          "pixel_count": 7304912,
+          "pixel_ratio": 0.006012,
+          "image_count": 791,
+          "image_ratio": 0.170658
+        },
+        "caution_zone_grating": {
+          "pixel_count": 3824084,
+          "pixel_ratio": 0.003147,
+          "image_count": 1112,
+          "image_ratio": 0.239914
+        },
+        "caution_zone_repair_zone": {
+          "pixel_count": 1182669,
+          "pixel_ratio": 0.000973,
+          "image_count": 20,
+          "image_ratio": 0.004315
+        }
+      }
+    }
+  }
+}

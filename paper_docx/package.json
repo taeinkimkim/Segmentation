@@ -1,0 +1,8 @@
+{
+  "name": "paper-docx",
+  "private": true,
+  "description": "논문 표 docx 생성 (MDPI 형식). 각 스크립트 맨 아래 실행 명령어 참고",
+  "dependencies": {
+    "docx": "^9.16.2"
+  }
+}

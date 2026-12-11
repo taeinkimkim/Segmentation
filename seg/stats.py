@@ -6,13 +6,21 @@ from typing import List
 import numpy as np
 from PIL import Image
 
-from .labels import GROUP_NAMES, LabelEncoder, N_CLASSES
+from .labels import GROUP_NAMES, LabelEncoder, MERGED_CLASSES, RAW_LABELS
 from .manifest import Pair
 
 
-_encoder = None
+# level별 (클래스 이름, LabelEncoder에 넘길 클래스 묶음)
+#   merged: 학습에 쓴 8개 통합 클래스
+#   raw   : 원본 22개 하위 클래스 (각 하위 클래스를 자기 자신만 묶은 클래스로 취급)
+LEVELS = {
+    "merged": (GROUP_NAMES, MERGED_CLASSES),
+    "raw": (list(RAW_LABELS), {i: [name] for i, name in enumerate(RAW_LABELS)}),
+}
 
-def _count_mask(mask_path: str, img_size: int) -> np.ndarray:
+_encoders = {}
+
+def _count_mask(mask_path: str, img_size: int, level: str = "merged") -> np.ndarray:
     """
     마스크 1장의 클래스별 픽셀 수
 
@@ -20,17 +28,17 @@ def _count_mask(mask_path: str, img_size: int) -> np.ndarray:
     RGB → 클래스 인덱스 변환 → (img_size, img_size)로 NEAREST resize
     """
 
-    global _encoder
+    names, classes = LEVELS[level]
 
-    if _encoder is None:
-        _encoder = LabelEncoder()
+    if level not in _encoders:
+        _encoders[level] = LabelEncoder(merged_classes=classes)
 
     mask_rgb = np.array(Image.open(mask_path).convert("RGB"))
-    class_mask = _encoder(mask_rgb)
+    class_mask = _encoders[level](mask_rgb)
 
     resized = Image.fromarray(class_mask).resize((img_size, img_size), Image.NEAREST)
 
-    return np.bincount(np.asarray(resized).ravel(), minlength=N_CLASSES)
+    return np.bincount(np.asarray(resized).ravel(), minlength=len(names))
 
 
 class ClassFrequency:
@@ -43,16 +51,17 @@ class ClassFrequency:
     image_ratio : image_count / 전체 이미지 수
     """
 
-    def __init__(self, img_size: int, workers: int = 8, names=GROUP_NAMES):
+    def __init__(self, img_size: int, workers: int = 8, level: str = "merged"):
         self.img_size = img_size
         self.workers = workers
-        self.names = names
+        self.level = level
+        self.names = LEVELS[level][0]
 
     def compute(self, pairs: List[Pair]) -> dict:
         mask_paths = [mask for _, mask in pairs]
 
         with Pool(self.workers) as pool:
-            count_fn = partial(_count_mask, img_size=self.img_size)
+            count_fn = partial(_count_mask, img_size=self.img_size, level=self.level)
             per_image = np.stack(pool.map(count_fn, mask_paths, chunksize=64))
 
         pixel_count = per_image.sum(axis=0)
@@ -104,5 +113,37 @@ class ClassFrequency:
 
         rows.append(line)
         rows.append(f"{'#images':<14}" + "".join(f"{stats['splits'][s]['num_images']:>24}" for s in splits))
+
+        return "\n".join(rows)
+
+    @staticmethod
+    def format_raw_table(stats: dict) -> str:
+        """level="raw" 결과를 통합 클래스별로 묶어서 출력. split별 등장 이미지 수(비율) / pixel 비율(%)"""
+
+        splits = list(stats["splits"])
+        header = f"{'Class / subclass':<34}" + "".join(f"{s + ' img':>20}{s + ' px%':>10}" for s in splits)
+        line = "-" * len(header)
+
+        def row(label, name):
+            cells = ""
+
+            for s in splits:
+                c = stats["splits"][s]["classes"][name]
+                cells += f"{c['image_count']:>10} ({c['image_ratio'] * 100:5.1f}%){c['pixel_ratio'] * 100:>10.2f}"
+
+            return f"{label:<34}" + cells
+
+        rows = [header, line]
+
+        for group_idx, subs in MERGED_CLASSES.items():
+            rows.append(GROUP_NAMES[group_idx])
+
+            for sub in subs:
+                rows.append(row(f"  - {sub}", sub))
+
+            rows.append("")
+
+        rows.append(line)
+        rows.append(f"{'#images':<34}" + "".join(f"{stats['splits'][s]['num_images']:>30}" for s in splits))
 
         return "\n".join(rows)

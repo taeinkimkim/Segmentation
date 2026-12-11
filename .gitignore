@@ -4,6 +4,7 @@
 /jetson_experiments/jetson_bench/
 /jetson_experiments/jetson_demo/
 /paper_figures/
+/paper_docx/node_modules/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
