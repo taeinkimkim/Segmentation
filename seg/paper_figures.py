@@ -425,7 +425,7 @@ def plot_tradeoff(rows: List[dict], baseline: str, selected: str, out_stem: Path
                     fontweight="bold" if k == selected else "normal", color=TEXT_COLOR, zorder=6)
 
     ax.margins(x=0.04, y=0.08)
-    ax.set_xlabel("P99 inference latency on Jetson Orin Nano (ms)", fontsize=9)
+    ax.set_xlabel("P99 inference latency (ms)", fontsize=9)
     ax.set_ylabel(ylabel, fontsize=9)
     ax.tick_params(length=0, labelsize=8.5)
     ax.grid(color="#e8e8e8", linewidth=0.6)
