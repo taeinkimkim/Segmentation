@@ -299,3 +299,158 @@ def plot_cases(groups, out_stem: Path, width_in=6.7, per_row=2, legend=None):
                handlelength=1.2, handletextpad=0.4, columnspacing=0.9, bbox_to_anchor=(0.5, 0.0))
 
     save_figure(fig, out_stem, dpi=400)
+
+
+# ===================================================================
+# 정확도–지연시간 trade-off (mIoU vs Jetson P99 지연시간)
+#   리뷰어 지적: 모든 점에 설정 라벨이 붙어 겹침 → baseline, 최종 모델, non-dominated 설정만 라벨
+#   y: ID validation mIoU의 seed 평균 (ablation에서 설정을 validation으로 비교했으므로. 오차막대 = seed 표준편차, ddof=1)
+#   x: Jetson Orin Nano TensorRT FP16 engine 실행 시간(compute)의 P99 (timing 세션 평균)
+# ===================================================================
+# 실험 그룹별 색 (Okabe–Ito, 색각이상 구분은 marker 모양으로 보완)
+# 범례 이름에 바꾼 값(W, D)과 고정한 값을 Wb/Db/Wc/Dc 순서로 표시
+TRADEOFF_GROUPS = {
+    "BiFPN width varied (W/3/64/3)":           {"color": "#0072B2", "marker": "o"},
+    "BiFPN depth varied (64/D/64/3)":          {"color": "#E69F00", "marker": "s"},
+    "BiFPN depth varied (96/D/64/3)":          {"color": "#009E73", "marker": "^"},
+    "Head width varied (64/3/W/3)":            {"color": "#56B4E9", "marker": "v"},
+    "Head depth varied (64/3/64/D)":           {"color": "#D55E00", "marker": "P"},
+    "Head width and depth varied (96/3/W/D)":  {"color": "#CC79A7", "marker": "D"},
+}
+GROUP_KEYS = list(TRADEOFF_GROUPS)
+
+
+def tradeoff_group(cfg: str, baseline: str) -> str:
+    """설정 문자열 'Wb/Db/Wc/Dc' → 실험 그룹 이름 (baseline이면 'Baseline')"""
+
+    if cfg == baseline:
+        return "Baseline"
+
+    wb, db, wc, dc = (int(v) for v in cfg.split("/"))
+
+    if (wc, dc) == (64, 3):                       # head 고정 → BiFPN을 바꾼 실험
+        if db == 3:
+            return GROUP_KEYS[0]
+        return GROUP_KEYS[1] if wb == 64 else GROUP_KEYS[2]
+
+    if (wb, db) == (64, 3):                       # BiFPN 고정(baseline) → head 한 축만 바꾼 실험
+        return GROUP_KEYS[3] if dc == 3 else GROUP_KEYS[4]
+
+    return GROUP_KEYS[5]                          # BiFPN 96/3에서 head width / depth를 함께 바꾼 실험
+
+
+def seed_miou(run_dirs: List[Path], metrics_file="best_val_metrics.json"):
+    """seed별 mIoU의 평균 / 표준편차(ddof=1). 기본: 학습 중 가장 좋은 epoch의 validation mIoU (run_ablation.py 요약과 같은 값)"""
+
+    values = [_read(Path(d) / metrics_file)["miou"] for d in run_dirs]
+    return float(np.mean(values)), float(np.std(values, ddof=1)), values
+
+
+def latest_bench_latency(bench_dir: Path, model: str, key="compute_p99_ms"):
+    """
+    jetson_bench/<시각>_<split>/summary.csv 중 model 행이 있는 가장 최근 측정의 값
+    (폴더 이름이 측정 시각이라 이름순 = 시간순)
+    """
+
+    import csv
+
+    for run in sorted(Path(bench_dir).glob("*/summary.csv"), reverse=True):
+        with open(run, encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                if row["model"] == model and row.get(key):
+                    return float(row[key]), run.parent.name
+
+    raise FileNotFoundError(f"{model}: {bench_dir} 안에 {key} 측정이 없음")
+
+
+def non_dominated(points: dict) -> List[str]:
+    """
+    points: {설정: (지연시간, mIoU)}
+    지연시간이 같거나 더 짧으면서 mIoU가 같거나 더 높은(둘 중 하나는 엄격히) 다른 설정이 없는 설정들 (지연시간 순)
+    """
+
+    front = []
+
+    for k, (lat, acc) in points.items():
+        dominated = any(l2 <= lat and a2 >= acc and (l2 < lat or a2 > acc)
+                        for k2, (l2, a2) in points.items() if k2 != k)
+        if not dominated:
+            front.append(k)
+
+    return sorted(front, key=lambda k: points[k][0])
+
+
+def plot_tradeoff(rows: List[dict], baseline: str, selected: str, out_stem: Path, width_in=6.7,
+                  label_offsets: dict = None, error_bars=False, ylabel="Validation mIoU"):
+    """
+    rows: [{"config": 'Wb/Db/Wc/Dc', "latency": ms, "miou": 평균, "miou_std": 표준편차}, ...]
+    라벨은 baseline, 선택한 설정, non-dominated 설정에만 붙임
+    label_offsets: {설정: (dx, dy, ha)} 라벨 위치 (point 단위). 없으면 점 오른쪽 위
+    error_bars   : seed 표준편차 오차막대 (기본 끔: 점이 많으면 그림이 복잡해짐. 표준편차는 표에 있음)
+    """
+
+    from matplotlib.lines import Line2D
+
+    label_offsets = label_offsets or {}
+    points = {r["config"]: (r["latency"], r["miou"]) for r in rows}
+    front = non_dominated(points)
+    labeled = {baseline, selected, *front}
+
+    fig, ax = plt.subplots(figsize=(width_in, width_in * 0.55))
+
+    for r in rows:
+        group = tradeoff_group(r["config"], baseline)
+        style = {"color": TEXT_COLOR, "marker": "*"} if group == "Baseline" else TRADEOFF_GROUPS[group]
+        size = 13 if group == "Baseline" else 7
+
+        if error_bars:
+            ax.errorbar(r["latency"], r["miou"], yerr=r["miou_std"], fmt="none", ecolor=style["color"],
+                        elinewidth=0.8, capsize=2, alpha=0.35, zorder=2)
+
+        ax.plot(r["latency"], r["miou"], linestyle="none", marker=style["marker"], markersize=size,
+                color=style["color"], markeredgecolor="white", markeredgewidth=0.6, zorder=4)
+
+    # non-dominated frontier (점 추정 기준)
+    fx, fy = zip(*(points[k] for k in front))
+    ax.plot(fx, fy, linestyle="--", color="#777777", linewidth=1.0, zorder=3)
+
+    # 선택한 설정: 테두리 원
+    sx, sy = points[selected]
+    ax.plot(sx, sy, linestyle="none", marker="o", markersize=16, markerfacecolor="none",
+            markeredgecolor=TEXT_COLOR, markeredgewidth=1.1, zorder=5)
+
+    for k in labeled:
+        dx, dy, ha = label_offsets.get(k, (7, 5, "left"))
+        ax.annotate(k, points[k], xytext=(dx, dy), textcoords="offset points", fontsize=8.5, ha=ha, va="center",
+                    fontweight="bold" if k == selected else "normal", color=TEXT_COLOR, zorder=6)
+
+    ax.margins(x=0.04, y=0.08)
+    ax.set_xlabel("P99 inference latency on Jetson Orin Nano (ms)", fontsize=9)
+    ax.set_ylabel(ylabel, fontsize=9)
+    ax.tick_params(length=0, labelsize=8.5)
+    ax.grid(color="#e8e8e8", linewidth=0.6)
+    ax.set_axisbelow(True)
+
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+
+    # 범례: 왼쪽 열 = baseline + BiFPN 실험 + frontier, 오른쪽 열 = head 실험 + 선택한 설정 (matplotlib은 열 단위로 채움)
+    def group_handle(name):
+        st = TRADEOFF_GROUPS[name]
+        return Line2D([], [], linestyle="none", marker=st["marker"], markersize=6.5, color=st["color"], label=name)
+
+    handles = [Line2D([], [], linestyle="none", marker="*", markersize=11, color=TEXT_COLOR,
+                      label=f"Baseline ({baseline})")]
+    handles += [group_handle(name) for name in GROUP_KEYS[:3]]
+    handles += [Line2D([], [], linestyle="--", color="#777777", linewidth=1.0, label="Non-dominated frontier")]
+    handles += [group_handle(name) for name in GROUP_KEYS[3:]]
+    handles += [Line2D([], [], linestyle="none", marker="o", markersize=11, markerfacecolor="none",
+                       markeredgecolor=TEXT_COLOR, label="Selected configuration")]
+
+    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, fontsize=8,
+              frameon=False, handletextpad=0.4, columnspacing=2.5,
+              title="Configuration: BiFPN width / BiFPN depth / head width / head depth", title_fontsize=8)
+
+    save_figure(fig, out_stem)
+
+    return front

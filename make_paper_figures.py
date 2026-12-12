@@ -4,7 +4,8 @@ from pathlib import Path
 from seg.config import Config
 from seg.labels import GROUP_NAMES
 from seg.manifest import Manifest
-from seg.paper_figures import OOD_LEGEND, CasePredictor, plot_cases, plot_confusion_mean, seed_confusion
+from seg.paper_figures import (OOD_LEGEND, CasePredictor, latest_bench_latency, plot_cases, plot_confusion_mean,
+                               plot_tradeoff, seed_confusion, seed_miou)
 
 
 FINAL = "effdet_seg_96_3_32_1_seed_{seed}"
@@ -51,15 +52,44 @@ OOD_CASES = [
 ]
 
 
+# 정확도–지연시간 trade-off 그림: patience 3로 3 seed씩 학습한 EfficientDet-Seg 19개 설정 (Wb/Db/Wc/Dc)
+#   지연시간은 jetson_experiments/jetson_bench에서 설정별 가장 최근 측정 (클럭 고정 후 측정이 가장 최근)
+TRADEOFF_CONFIGS = [
+    "64/3/64/3",                                          # baseline
+    "96/3/64/3", "128/3/64/3", "160/3/64/3",              # BiFPN width
+    "64/1/64/3", "64/2/64/3", "64/4/64/3", "64/5/64/3",   # BiFPN depth (width 64)
+    "96/1/64/3", "96/2/64/3",                             # BiFPN depth (width 96)
+    "64/3/32/3", "64/3/96/3", "64/3/128/3",               # head width
+    "64/3/64/1", "64/3/64/2", "64/3/64/4",                # head depth
+    "96/3/32/1", "96/3/32/3", "96/3/64/1",                # head width / depth (BiFPN 96/3)
+]
+BASELINE_CFG = "64/3/64/3"
+FINAL_CFG = "96/3/32/1"
+
+# 라벨 위치 (dx, dy point, 정렬): 라벨은 baseline, 최종 모델, non-dominated 설정에만 붙음
+TRADEOFF_LABELS = {
+    "64/1/64/3": (9, 0, "left"),
+    "96/1/64/3": (8, -9, "left"),
+    "64/2/64/3": (8, -9, "left"),
+    "96/2/64/3": (-9, 8, "right"),
+    "64/3/64/1": (9, -9, "left"),
+    "96/3/32/1": (-14, 2, "right"),
+    "96/3/32/3": (9, 4, "left"),
+    "64/3/64/3": (10, 0, "left"),
+}
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="논문 그림 생성")
 
-    parser.add_argument("--figure", default="confusion", choices=["confusion", "cases-id", "cases-ood"],
+    parser.add_argument("--figure", default="confusion", choices=["confusion", "cases-id", "cases-ood", "tradeoff"],
                         help="confusion: ID test confusion matrix (Figure 1) / cases-id: ID test 성공·실패 사례 (Figure 2) / "
-                             "cases-ood: 베리어프리존 OOD 성공·실패 사례 (Figure 3)")
+                             "cases-ood: 베리어프리존 OOD 성공·실패 사례 (Figure 3) / tradeoff: mIoU vs Jetson P99 지연시간")
     parser.add_argument("--ood-root", default="/media/taein/PortableSSD/TaeinKim/베리어프리존(장애물 없는 생활공간) 주행영상",
                         help="베리어프리존 데이터 폴더 (per_image.csv의 경로 기준)")
     parser.add_argument("--runs-dir", default="trained_models/pt/patience3")
+    parser.add_argument("--bench-dir", default="jetson_experiments/jetson_bench",
+                        help="Jetson 측정 결과 폴더 (<시각>_<split>/summary.csv)")
     parser.add_argument("--seeds", nargs="+", type=int, default=[17, 42, 73])
     parser.add_argument("--out-dir", default="trained_models/pt/paper_figures")
 
@@ -115,6 +145,25 @@ def main():
         plot_cases(groups, out, legend=OOD_LEGEND)
         print(f"Saved {out}.pdf / .png")
 
+    if args.figure == "tradeoff":
+        rows = []
+
+        for cfg in TRADEOFF_CONFIGS:
+            name = "effdet_seg_" + cfg.replace("/", "_")
+            mean, std, _ = seed_miou([Path(args.runs_dir) / f"{name}_seed_{s}" for s in args.seeds])
+            latency, source = latest_bench_latency(Path(args.bench_dir), f"{name}_fp16")
+            rows.append({"config": cfg, "latency": latency, "miou": mean, "miou_std": std, "bench": source})
+
+        out = out_dir / "figure_tradeoff"
+        front = plot_tradeoff(rows, BASELINE_CFG, FINAL_CFG, out, label_offsets=TRADEOFF_LABELS)
+
+        print(f"{'config':<12}{'P99 (ms)':>10}{'mIoU':>9}{'std':>8}  bench")
+        for r in sorted(rows, key=lambda r: r["latency"]):
+            mark = " *" if r["config"] in front else ""
+            print(f"{r['config']:<12}{r['latency']:>10.3f}{r['miou']:>9.4f}{r['miou_std']:>8.4f}  {r['bench']}{mark}")
+        print(f"Non-dominated: {', '.join(front)}")
+        print(f"Saved {out}.pdf / .png")
+
 
 if __name__ == "__main__":
     main()
@@ -125,4 +174,5 @@ if __name__ == "__main__":
     python make_paper_figures.py --figure confusion
     python make_paper_figures.py --figure cases-id
     python make_paper_figures.py --figure cases-ood
+    python make_paper_figures.py --figure tradeoff
 """
