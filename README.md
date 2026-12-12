@@ -156,21 +156,27 @@ Entries are **best epoch / last epoch (best validation mIoU)**. The best epoch i
 | PIDNet-S | 9 / 12 (0.7393) | 15 / 18 (0.7475) | 20 / 23 (0.7482) |
 | EfficientDet-Seg 64/1/64/3 | 11 / 14 (0.7506) | 3 / 6 (0.7025) | 5 / 8 (0.7331) |
 | EfficientDet-Seg 64/2/64/3 | 7 / 10 (0.7459) | 5 / 8 (0.7292) | 10 / 13 (0.7526) |
+| EfficientDet-Seg 64/3/32/3 | 13 / 16 (0.7476) | 9 / 12 (0.7429) | 11 / 14 (0.7480) |
+| EfficientDet-Seg 64/3/64/1 | 8 / 11 (0.7451) | 13 / 16 (0.7489) | 11 / 14 (0.7573) |
+| EfficientDet-Seg 64/3/64/2 | 8 / 11 (0.7333) | 6 / 9 (0.7280) | 8 / 11 (0.7412) |
 | EfficientDet-Seg 64/3/64/3 | 10 / 13 (0.7462) | 5 / 8 (0.7102) | 6 / 9 (0.7310) |
+| EfficientDet-Seg 64/3/64/4 | 7 / 10 (0.7337) | 9 / 12 (0.7436) | 8 / 11 (0.7353) |
+| EfficientDet-Seg 64/3/96/3 | 7 / 10 (0.7369) | 8 / 11 (0.7421) | 11 / 14 (0.7445) |
+| EfficientDet-Seg 64/3/128/3 | 10 / 13 (0.7399) | 6 / 9 (0.7319) | 7 / 10 (0.7403) |
 | EfficientDet-Seg 64/4/64/3 | 11 / 14 (0.7403) | 12 / 15 (0.7467) | 5 / 8 (0.7222) |
 | EfficientDet-Seg 64/5/64/3 | 14 / 17 (0.7471) | 15 / 18 (0.7457) | 11 / 14 (0.7148) |
-| EfficientDet-Seg 96/1/64/3 | 4 / 7 (0.7284) | 6 / 9 (0.7376) | 12 / 15 (0.7488) |
+| EfficientDet-Seg 96/1/64/3 | 4 / 7 (0.7284) | 6 / 9 (0.7375) | 12 / 15 (0.7488) |
 | EfficientDet-Seg 96/2/64/3 | 12 / 15 (0.7406) | 12 / 15 (0.7558) | 13 / 16 (0.7581) |
 | EfficientDet-Seg 96/3/32/1 | 13 / 16 (0.7630) | 9 / 12 (0.7460) | 9 / 12 (0.7574) |
 | EfficientDet-Seg 96/3/32/3 | 12 / 15 (0.7530) | 10 / 13 (0.7497) | 12 / 15 (0.7597) |
 | EfficientDet-Seg 96/3/64/1 | 5 / 8 (0.7260) | 10 / 13 (0.7451) | 8 / 11 (0.7519) |
-| EfficientDet-Seg 96/3/64/3 | 11 / 14 (0.7463) | 12 / 15 (0.7557) | 13 / 16 (0.7608) |
+| EfficientDet-Seg 96/3/64/3 | 11 / 14 (0.7463) | 12 / 15 (0.7557) | 13 / 16 (0.7607) |
 | EfficientDet-Seg 128/3/64/3 | 7 / 10 (0.7172) | 9 / 12 (0.7566) | 6 / 9 (0.7202) |
 | EfficientDet-Seg 160/3/64/3 | 6 / 9 (0.7366) | 7 / 10 (0.7466) | 12 / 15 (0.7567) |
 
 ## Checkpoints
 
-Trained weights for all 48 runs above: **[Google Drive](https://drive.google.com/drive/folders/1-m9j4FcX0SViESn_6-jMhQLaeHjM8cfq?usp=sharing)**
+Trained weights for all 66 runs above: **[Google Drive](https://drive.google.com/drive/folders/1-m9j4FcX0SViESn_6-jMhQLaeHjM8cfq?usp=sharing)**
 
 Each run has its own folder with `config.json` (the exact training configuration; `data_root` is left empty, so pass `--data-root`) and `best.pt` (a `state_dict`). Download the folder as `checkpoints/`:
 
