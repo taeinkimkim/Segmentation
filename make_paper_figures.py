@@ -1,11 +1,13 @@
 import argparse
 from pathlib import Path
 
+import numpy as np
+
 from seg.config import Config
 from seg.labels import GROUP_NAMES
 from seg.manifest import Manifest
 from seg.paper_figures import (OOD_LEGEND, CasePredictor, latest_bench_latency, plot_cases, plot_confusion_mean,
-                               plot_tradeoff, seed_confusion, seed_miou)
+                               plot_architecture, plot_tradeoff, seed_confusion, seed_miou)
 
 
 FINAL = "effdet_seg_96_3_32_1_seed_{seed}"
@@ -78,13 +80,17 @@ TRADEOFF_LABELS = {
     "64/3/64/3": (10, 0, "left"),
 }
 
+# 구조도의 입력 / 출력 예시: ID test 성공 사례 (a3)과 같은 이미지, 같은 seed의 예측
+#   사용 환경 그림(AI 안경, Jetson Orin Nano)은 paper_figures/assets/ (원고 초판 Figure 1에서 잘라낸 것)
+ARCH_EXAMPLE = 2846
+
 
 def parse_args():
     parser = argparse.ArgumentParser(description="논문 그림 생성")
 
-    parser.add_argument("--figure", default="confusion", choices=["confusion", "cases-id", "cases-ood", "tradeoff"],
+    parser.add_argument("--figure", default="confusion", choices=["confusion", "cases-id", "cases-ood", "tradeoff", "architecture"],
                         help="confusion: ID test confusion matrix (Figure 1) / cases-id: ID test 성공·실패 사례 (Figure 2) / "
-                             "cases-ood: 베리어프리존 OOD 성공·실패 사례 (Figure 3) / tradeoff: mIoU vs Jetson P99 지연시간")
+                             "cases-ood: 베리어프리존 OOD 성공·실패 사례 (Figure 3) / tradeoff: mIoU vs Jetson P99 지연시간 / architecture: 모델 구조도")
     parser.add_argument("--ood-root", default="/media/taein/PortableSSD/TaeinKim/베리어프리존(장애물 없는 생활공간) 주행영상",
                         help="베리어프리존 데이터 폴더 (per_image.csv의 경로 기준)")
     parser.add_argument("--runs-dir", default="trained_models/pt/patience3")
@@ -145,6 +151,21 @@ def main():
         plot_cases(groups, out, legend=OOD_LEGEND)
         print(f"Saved {out}.pdf / .png")
 
+    if args.figure == "architecture":
+        from PIL import Image
+
+        run_dir = Path(args.runs_dir) / FINAL.format(seed=CASES_SEED)
+        pairs = Manifest.load(run_dir / "manifest.json").pairs("test", Config.load(run_dir / "config.json").data.data_root)
+        image, _, pred = CasePredictor(run_dir)(*pairs[ARCH_EXAMPLE])      # 원본 비율 (16:9)
+
+        assets = Path("paper_figures/assets")
+        glasses = np.asarray(Image.open(assets / "ai_glasses.png").convert("RGBA"))
+        device = np.asarray(Image.open(assets / "jetson_orin_nano.png").convert("RGBA"))
+
+        out = out_dir / "figure1_architecture"
+        plot_architecture(image, pred, out, glasses=glasses, device=device)
+        print(f"Saved {out}.pdf / .png")
+
     if args.figure == "tradeoff":
         rows = []
 
@@ -175,4 +196,5 @@ if __name__ == "__main__":
     python make_paper_figures.py --figure cases-id
     python make_paper_figures.py --figure cases-ood
     python make_paper_figures.py --figure tradeoff
+    python make_paper_figures.py --figure architecture
 """

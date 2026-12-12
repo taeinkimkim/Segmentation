@@ -454,3 +454,335 @@ def plot_tradeoff(rows: List[dict], baseline: str, selected: str, out_stem: Path
     save_figure(fig, out_stem)
 
     return front
+
+
+# ===================================================================
+# 모델 구조도 (Figure 1)
+#   리뷰어 지적: 4개 scaling 변수(W_bifpn, D_bifpn, W_class, D_class)를 그림에 표시하고
+#   BiFPN과 segmentation head를 구성 요소로 분명히 구분할 것
+#   좌표는 인치 단위 (axes 좌표 = 그림 크기)
+# ===================================================================
+ARCH_VAR_COLOR = "#B03A2E"                      # scaling 변수 강조색
+ARCH_EDGE = "#555555"
+ARCH_TOPDOWN = "#0072B2"
+ARCH_BOTTOMUP = "#D55E00"
+ARCH_SKIP = "#009E73"                           # same-level skip connection (Okabe–Ito green)
+ARCH_BG = {"backbone": "#EEF2F7", "proj": "#F4F4F4", "bifpn": "#FCF3E4", "head": "#F3EDF6"}
+
+VAR = {                                         # 본문과 같은 이탤릭 수식 표기
+    "Wb": r"$W_{bifpn}$", "Db": r"$D_{bifpn}$",
+    "Wc": r"$W_{class}$", "Dc": r"$D_{class}$",
+}
+
+
+def _arrow(ax, p, q, color=ARCH_EDGE, lw=0.8, rad=0.0, shrink=0.0, head=5):
+    from matplotlib.patches import FancyArrowPatch
+
+    ax.add_patch(FancyArrowPatch(p, q, arrowstyle=f"-|>,head_length={head * 0.08},head_width={head * 0.045}",
+                                 connectionstyle=f"arc3,rad={rad}", color=color, linewidth=lw,
+                                 shrinkA=shrink, shrinkB=shrink, mutation_scale=10, zorder=3))
+
+
+def _box(ax, x, y, w, h, text="", fc="white", ec=ARCH_EDGE, fontsize=7, lw=0.8, ls="-", zorder=2, **kw):
+    from matplotlib.patches import FancyBboxPatch
+
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.05", fc=fc, ec=ec,
+                                linewidth=lw, linestyle=ls, zorder=zorder))
+    if text:
+        ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", fontsize=fontsize, color=TEXT_COLOR,
+                zorder=zorder + 1, linespacing=1.25, **kw)
+
+
+def _region(ax, x, y, w, h, title, fc, title_bottom=False):
+    """구성 요소 배경 (제목은 가운데 위, title_bottom이면 가운데 아래)"""
+
+    _box(ax, x, y, w, h, fc=fc, ec="#BBBBBB", lw=0.6, zorder=0)
+    from matplotlib import patheffects
+
+    ty, va = (y + 0.07, "bottom") if title_bottom else (y + h - 0.07, "top")
+    # bold는 이탤릭 수식과 굵기 차이가 커서, 보통 굵기에 얇은 외곽선만 더해 살짝 굵게
+    ax.text(x + w / 2, ty, title, ha="center", va=va, fontsize=7.5, color=TEXT_COLOR, zorder=1,
+            path_effects=[patheffects.withStroke(linewidth=0.35, foreground=TEXT_COLOR)])
+
+
+def _repeat_bracket(ax, x0, x1, y, text, below=True):
+    """가로 대괄호 + 반복 횟수 (예: × D_bifpn)"""
+
+    d = -0.06 if below else 0.06
+    ax.plot([x0, x0, x1, x1], [y - d, y, y, y - d], color=ARCH_VAR_COLOR, linewidth=0.9, zorder=3)
+    ax.text((x0 + x1) / 2, y + (-0.04 if below else 0.04), text, ha="center", va="top" if below else "bottom",
+            fontsize=7.5, color=ARCH_VAR_COLOR, zorder=3)
+
+
+def _rich_text(ax, x, y, parts, ha="left", **kw):
+    """색이 다른 조각들을 한 줄로 이어 씀 (parts: [(text, color), ...], 세로 기준선은 baseline)"""
+
+    fig = ax.figure
+    renderer = fig.canvas.get_renderer()
+    texts = [ax.text(0, y, t, color=c, ha="left", va="baseline", **kw) for t, c in parts]
+    # 좌표 = 인치, 수식 조각은 오른쪽 여백이 있어서 살짝 당김
+    widths = [t.get_window_extent(renderer).width / fig.dpi - (0.015 if t.get_text().endswith("$") else 0)
+              for t in texts]
+    x0 = {"left": x, "center": x - sum(widths) / 2, "right": x - sum(widths)}[ha]
+    for t, w in zip(texts, widths):
+        t.set_x(x0)
+        x0 += w
+
+
+def _image(ax, img, x, y, w, h, zorder=2, frame=True, interpolation="lanczos"):
+    ax.imshow(img, extent=(x, x + w, y, y + h), aspect="auto", zorder=zorder, interpolation=interpolation)
+    if frame:
+        from matplotlib.patches import Rectangle
+        ax.add_patch(Rectangle((x, y), w, h, fill=False, ec="#666666", linewidth=0.6, zorder=zorder + 1))
+
+
+def _fit_image(ax, img, cx, cy, max_w, max_h, zorder=2):
+    """종횡비를 유지해서 (cx, cy) 중심, max_w × max_h 안에 그림 (투명 배경 그림용)"""
+
+    h_px, w_px = img.shape[:2]
+    scale = min(max_w / w_px, max_h / h_px)
+    w, h = w_px * scale, h_px * scale
+    # 투명 배경 그림은 lanczos를 쓰면 알파 가장자리에 링잉이 생겨서 bilinear
+    _image(ax, img, cx - w / 2, cy - h / 2, w, h, zorder=zorder, frame=False, interpolation="bilinear")
+    return w, h
+
+
+def plot_architecture(image: np.ndarray, mask: np.ndarray, out_stem: Path, glasses: np.ndarray = None,
+                      device: np.ndarray = None, n_classes=8, width_in=6.7):
+    """
+    EfficientDet-Seg 구조도 (Figure 1)
+      위    : 사용 환경 (AI 안경 카메라 → Jetson Orin Nano) + 이 연구에서 바꾼 4개 scaling 축
+      가운데: backbone → projection → BiFPN 한 층 → 예측 마스크
+      아래  : 클래스 범례 + segmentation head 내부
+    image / mask: 원본 비율(16:9)의 입력 이미지 / 예측 클래스 마스크 (모델에는 512 × 512로 resize해서 입력)
+    glasses / device: 사용 환경 그림 (RGBA)
+    """
+
+    from matplotlib.patches import Circle, Rectangle
+
+    height_in = 5.6
+    fig = plt.figure(figsize=(width_in, height_in))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, width_in)
+    ax.set_ylim(0, height_in)
+    ax.set_axis_off()
+
+    levels = [2, 3, 4, 5, 6, 7]
+    row = {k: 1.93 + (k - 2) * 0.36 for k in levels}            # P2 (아래) → P7 (위)
+    reg_lo, reg_hi = row[2] - 0.5, row[7] + 0.47               # 가운데 구성 요소 배경 범위
+
+    def subtitle(x, y, text):
+        ax.text(x, y, text, ha="center", va="top", fontsize=6.2, style="italic", color="#555555", zorder=1,
+                multialignment="center")
+
+    # =========================== 위: 사용 환경 ===========================
+    top_lo, top_hi = reg_hi + 0.1, height_in - 0.03
+    _region(ax, 0.02, top_lo, 3.5, top_hi - top_lo, "Target system: AI glasses with edge inference", "#F6F8F6")
+
+    cy = (top_lo + top_hi) / 2 - 0.08
+    if glasses is not None:
+        _fit_image(ax, glasses, 0.62, cy + 0.05, 1.0, 0.62)
+    ax.text(0.62, top_lo + 0.08, "Forward-facing camera\n(pedestrian viewpoint)", ha="center", va="bottom",
+            fontsize=6.3, linespacing=1.2)
+    _arrow(ax, (1.2, cy + 0.05), (1.55, cy + 0.05), head=5)
+    ax.text(1.375, cy + 0.12, "frames", ha="center", va="bottom", fontsize=6)
+    if device is not None:
+        _fit_image(ax, device, 2.0, cy + 0.05, 0.78, 0.55)
+    ax.text(2.0, top_lo + 0.08, "Jetson Orin Nano\n(TensorRT, FP16)", ha="center", va="bottom",
+            fontsize=6.3, linespacing=1.2)
+    _arrow(ax, (2.45, cy + 0.05), (2.7, cy + 0.05), head=5)
+    ax.text(3.08, cy + 0.05, "Per-frame\nsurface map\nfor navigation\nassistance", ha="center", va="center",
+            fontsize=6.3, linespacing=1.2)
+
+    # =========================== 위: scaling 축 ===========================
+    sx = 3.62
+    _region(ax, sx, top_lo, width_in - sx - 0.02, top_hi - top_lo, "Capacity allocation: Four scaling axes",
+            "#FBF1F0")
+    axes_rows = [
+        (VAR["Wb"], "BiFPN width (channels)", "64, 96, 128, 160"),
+        (VAR["Db"], "BiFPN depth (layers)", "1, 2, 3, 4, 5"),
+        (VAR["Wc"], "Head width (channels)", "32, 64, 96, 128"),
+        (VAR["Dc"], "Head depth (DSConv blocks)", "1, 2, 3, 4"),
+    ]
+    # 표: 기호 | 설명 | 값 (열 사이를 좁게, 가는 구분선)
+    col_w = [0.5, 1.44, 0.84]
+    tx0 = sx + (width_in - sx - 0.02) / 2 - sum(col_w) / 2
+    cx = np.cumsum([tx0] + col_w)                              # 열 경계
+    rh, ty_top = 0.16, top_hi - 0.22
+    grid = dict(color="#C9B5B2", linewidth=0.5, zorder=1)
+    for i, (sym, desc, values) in enumerate(axes_rows):
+        yc = ty_top - (i + 0.5) * rh
+        ax.text(cx[0] + 0.06, yc, sym, ha="left", va="center", fontsize=7.2, color=ARCH_VAR_COLOR)
+        ax.text(cx[1] + 0.06, yc, desc, ha="left", va="center", fontsize=6.4)
+        ax.text(cx[2] + 0.06, yc, values, ha="left", va="center", fontsize=6.4, color="#444444")
+    for i in range(len(axes_rows) + 1):
+        ax.plot([cx[0], cx[-1]], [ty_top - i * rh] * 2, **grid)
+    for x_ in cx[1:-1]:
+        ax.plot([x_, x_], [ty_top, ty_top - len(axes_rows) * rh], **grid)
+    ty = ty_top - len(axes_rows) * rh
+    ax.text(cx[0], ty - 0.13, "Notation: " + "/".join(VAR[k] for k in ("Wb", "Db", "Wc", "Dc")),
+            ha="left", va="center", fontsize=6.3)
+    ax.text(cx[0], ty - 0.3, "Baseline  64/3/64/3", ha="left", va="center", fontsize=6.3)
+    ax.text(cx[-1], ty - 0.3, "Selected  96/3/32/1", ha="right", va="center", fontsize=6.5,
+            fontweight="bold")
+
+    # =========================== 가운데: 입력 ===========================
+    iw = 1.06
+    ih = iw * image.shape[0] / image.shape[1]
+    ix, iy = 0.04, (row[3] + row[5]) / 2 - ih / 2
+    _image(ax, image, ix, iy, iw, ih)
+    ax.text(ix + iw / 2, iy - 0.06, "Input frame\n(resized to\n512 × 512)", ha="center", va="top", fontsize=6.5,
+            linespacing=1.2)
+
+    # =========================== 가운데: backbone ===========================
+    bb_x = 1.38
+    _region(ax, bb_x - 0.06, reg_lo, 0.98, reg_hi - reg_lo, "Backbone", ARCH_BG["backbone"])
+    subtitle(bb_x + 0.43, reg_hi - 0.24, "ImageNet-\npretrained")
+    _box(ax, bb_x, row[2] - 0.15, 0.3, row[5] - row[2] + 0.3, "EfficientNet-B0", fontsize=6.6, rotation=90)
+    _arrow(ax, (ix + iw, iy + ih / 2), (bb_x, iy + ih / 2))
+    strides = {2: 4, 3: 8, 4: 16, 5: 32}
+    for k in (2, 3, 4, 5):
+        ax.text(bb_x + 0.47, row[k], rf"$C_{k}$", ha="left", va="center", fontsize=7)
+        ax.text(bb_x + 0.65, row[k], f"1/{strides[k]}", ha="left", va="center", fontsize=5.8, color="#666666")
+        _arrow(ax, (bb_x + 0.3, row[k]), (bb_x + 0.46, row[k]), head=4)
+
+    # =========================== 가운데: projection (P2–P7 입력) ===========================
+    #   P2–P5: C2–C5의 1×1 projection, P6 = DSConv(P5, stride 2), P7 = DSConv(P6, stride 2)
+    fp_x0, pj_x, pj_w = 2.42, 2.48, 0.5
+    col_in = 3.3
+    r = 0.068
+    _region(ax, fp_x0, reg_lo, 1.08, reg_hi - reg_lo, "Projection", ARCH_BG["proj"])
+    _rich_text(ax, fp_x0 + 0.54, reg_hi - 0.305, [(VAR["Wb"], ARCH_VAR_COLOR), (" channels", ARCH_VAR_COLOR)],
+               ha="center", fontsize=6.2, style="italic")
+    _box(ax, pj_x, row[2] - 0.14, pj_w, row[5] - row[2] + 0.28)
+    ax.text(pj_x + pj_w / 2, (row[2] + row[5]) / 2, "1×1 Conv,\nBN, SiLU", ha="center", va="center",
+            fontsize=6.2, linespacing=1.25, zorder=4)
+    for k in (2, 3, 4, 5):
+        _arrow(ax, (bb_x + 0.9, row[k]), (pj_x, row[k]), head=4)
+    inp = {k: (col_in, row[k]) for k in levels}
+    for k in levels:
+        ax.add_patch(Circle(inp[k], r, fc="#E6E6E6", ec=ARCH_EDGE, linewidth=0.8, zorder=4))
+        ax.text(col_in - r - 0.02, row[k] - 0.03, rf"$P_{k}$", ha="right", va="top", fontsize=6.8)
+    for k in (2, 3, 4, 5):
+        _arrow(ax, (pj_x + pj_w, row[k]), (col_in - r, row[k]), head=4)
+    for k in (6, 7):                                           # P5 → P6 → P7 (순서대로 생성)
+        bx, by, bh = pj_x, row[k] - 0.11, 0.22
+        _box(ax, bx, by, pj_w, bh, "DSConv\nstride 2", fontsize=5.7)
+        src = inp[k - 1]
+        _arrow(ax, (src[0] - r * 0.7, src[1] + r * 0.7), (bx + pj_w * 0.62, by), rad=-0.25, head=3)
+        _arrow(ax, (bx + pj_w, row[k]), (col_in - r, row[k]), head=4)
+
+    # =========================== 가운데: BiFPN layer (top-down + bottom-up fusion 노드만 반복) ===========================
+    bf_x0, bf_x1 = 3.57, 4.86
+    col_td, col_bu = 3.9, 4.52
+    _region(ax, bf_x0, reg_lo, bf_x1 - bf_x0, reg_hi - reg_lo, "BiFPN", ARCH_BG["bifpn"])
+    subtitle((bf_x0 + bf_x1) / 2, reg_hi - 0.24, "bidirectional fusion")
+
+    td = {k: (col_td, row[k]) for k in (2, 3, 4, 5, 6)}       # top-down: P6 → P2
+    bu = {k: (col_bu, row[k]) for k in (3, 4, 5, 6, 7)}       # bottom-up: P3 → P7
+    for pnt in [*td.values(), *bu.values()]:
+        ax.add_patch(Circle(pnt, r, fc="white", ec=ARCH_EDGE, linewidth=0.8, zorder=4))
+    ax.add_patch(Circle(td[2], r, fc="#FFE3B3", ec=ARCH_EDGE, linewidth=0.9, zorder=4))   # fused P2 → head
+
+    sh = 6
+    _arrow(ax, inp[7], td[6], ARCH_TOPDOWN, shrink=sh)
+    for k in (6, 5, 4, 3):
+        _arrow(ax, td[k], td[k - 1], ARCH_TOPDOWN, shrink=sh)
+    for k in (2, 3, 4, 5, 6):
+        _arrow(ax, inp[k], td[k], shrink=sh)
+    _arrow(ax, td[2], bu[3], ARCH_BOTTOMUP, shrink=sh)
+    for k in (3, 4, 5, 6):
+        _arrow(ax, bu[k], bu[k + 1], ARCH_BOTTOMUP, shrink=sh)
+        _arrow(ax, td[k], bu[k], shrink=sh)
+        _arrow(ax, inp[k], bu[k], color=ARCH_SKIP, rad=-0.28, shrink=sh, lw=0.8)
+    _arrow(ax, inp[7], bu[7], shrink=sh)
+
+    _repeat_bracket(ax, col_td - 0.17, col_bu + 0.17, row[2] - 0.15, "× " + VAR["Db"] + " layers")
+    ax.text((col_td + col_bu) / 2, row[2] - 0.42, "outputs feed the next layer", ha="center", va="center",
+            fontsize=5.9, color=ARCH_VAR_COLOR)
+
+    # =========================== 가운데: 출력 + 범례 ===========================
+    mw = 1.5
+    mh = mw * mask.shape[0] / mask.shape[1]
+    mx, my = width_in - mw - 0.05, row[2] - 0.38
+    _image(ax, colorize(mask), mx, my, mw, mh)
+    ax.text(mx + mw / 2, my + mh + 0.05, "Predicted surface map " + r"$Y$", ha="center", va="bottom",
+            fontsize=6.5)
+
+    lx, ly, dy = 4.98, reg_hi - 0.1, 0.205
+    legend_rows = [
+        (ARCH_TOPDOWN, "Top-down: Nearest-neighbor\nUpsampling"),
+        (ARCH_BOTTOMUP, "Bottom-up: 2×2 Max pooling"),
+        (ARCH_EDGE, "Same-level input"),
+        (ARCH_SKIP, "Same-level skip connection"),
+    ]
+    for i, (c, name) in enumerate(legend_rows):
+        y = ly - i * dy - (0.04 if i else 0)
+        _arrow(ax, (lx, y), (lx + 0.22, y), c, head=3)
+        ax.text(lx + 0.28, y, name, ha="left", va="center", fontsize=6, linespacing=1.1)
+    y = ly - len(legend_rows) * dy - 0.04
+    ax.add_patch(Circle((lx + 0.11, y), r * 0.8, fc="#E6E6E6", ec=ARCH_EDGE, linewidth=0.7, zorder=4))
+    ax.text(lx + 0.28, y, "Input level", ha="left", va="center", fontsize=6)
+    y -= dy
+    ax.add_patch(Circle((lx + 0.11, y), r * 0.8, fc="white", ec=ARCH_EDGE, linewidth=0.7, zorder=4))
+    ax.text(lx + 0.28, y, "Fusion node: Fast normalized\nfusion + DSConv", ha="left", va="center",
+            fontsize=6, linespacing=1.1)
+
+    # =========================== 아래: head ===========================
+    hd_x0, hd_y, hd_h = 2.6, 0.3, 0.52
+    _region(ax, hd_x0 - 0.12, 0.03, width_in - hd_x0 + 0.1, 1.04,
+            "Segmentation head  (on the fused " + r"$P_2^{out}$" + ", 1/4 resolution)", ARCH_BG["head"],
+            title_bottom=True)
+    # 블록 안에는 연산만, 각 블록의 출력 이름(위)과 shape(아래)은 블록 사이 화살표에 표기
+    boxes = [
+        ("1×1 Conv,\nBN, SiLU", 0.6),
+        ("DSConv", 0.5),
+        ("1×1 Conv", 0.52),
+        ("Bilinear\nupsampling\n×4", 0.6),
+    ]
+    edge_labels = [
+        (r"$F^{(0)}$", VAR["Wc"]),
+        (r"$F^{(D_{class})}$", VAR["Wc"]),
+        ("Logits", r"$K$"),
+    ]
+    gap = 0.58
+    xs, x = [], hd_x0
+    for text, w in boxes:
+        _box(ax, x, hd_y, w, hd_h, text, fontsize=6.1)
+        xs.append((x, w))
+        x += w + gap
+    ya = hd_y + hd_h / 2
+    for ((x0, w0), (x1, _)), (name, shape) in zip(zip(xs, xs[1:]), edge_labels):
+        _arrow(ax, (x0 + w0, ya), (x1, ya), head=4)
+        xm = (x0 + w0 + x1) / 2
+        ax.text(xm, ya + 0.04, name, ha="center", va="bottom", fontsize=6.4)
+        ax.text(xm, ya - 0.04, "128 × 128", ha="center", va="top", fontsize=5.8, color="#444444")
+        _rich_text(ax, xm, ya - 0.235, [("× ", "#444444"), (shape, ARCH_VAR_COLOR if shape != r"$K$" else "#444444")],
+                   ha="center", fontsize=5.8)
+    dsx, dsw = xs[1]
+    _repeat_bracket(ax, dsx, dsx + dsw, hd_y + hd_h + 0.08, "× " + VAR["Dc"], below=False)
+
+    p2x, p2y = td[2]
+    ymid = (reg_lo + 1.07) / 2
+    elbow = bf_x1 + 0.08
+    ax.plot([p2x + r, elbow, elbow, hd_x0 + 0.4], [p2y, p2y, ymid, ymid], color=ARCH_EDGE, linewidth=0.8,
+            zorder=3)
+    _arrow(ax, (hd_x0 + 0.4, ymid), (hd_x0 + 0.4, hd_y + hd_h), head=4)
+    ax.text(hd_x0 + 0.48, ymid + 0.03, "fused " + r"$P_2^{out}$" + " of the last BiFPN layer", ha="left",
+            va="bottom", fontsize=6.2)
+    ux, uw = xs[-1]
+    _arrow(ax, (ux + uw / 2, hd_y + hd_h), (ux + uw / 2, my), head=4)
+    ym = (1.07 + my) / 2 + 0.03                       # head 영역 위, 지도 아래 사이
+    ax.text(ux + uw / 2 - 0.06, ym + 0.02, r"$Y$", ha="right", va="bottom", fontsize=6.4)
+    ax.text(ux + uw / 2 - 0.06, ym - 0.02, "512 × 512 × " + r"$K$", ha="right", va="top", fontsize=5.8,
+            color="#444444")
+
+    # =========================== 아래: 클래스 범례 ===========================
+    _region(ax, 0.02, 0.03, hd_x0 - 0.2, 1.04, "Surface classes", "#FFFFFF")
+    names = list(CLASS_COLORS)
+    for i, name in enumerate(names):
+        cx_, cy_ = 0.12 + (i // 4) * 1.12, 0.78 - (i % 4) * 0.17
+        ax.add_patch(Rectangle((cx_, cy_ - 0.05), 0.14, 0.1, fc=CLASS_COLORS[name], ec="#888888", lw=0.3, zorder=2))
+        ax.text(cx_ + 0.2, cy_, name, ha="left", va="center", fontsize=6.2)
+
+    save_figure(fig, out_stem)
