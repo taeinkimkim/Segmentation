@@ -10,6 +10,7 @@ MODELS = {
     "Fast-SCNN": "fast_scnn_seed_{seed}",
     "BiSeNetV1": "bisenetv1_seed_{seed}",
     "PIDNet-S": "pidnet_s_seed_{seed}",
+    "EffDet-Seg (96/3/64/3)": "effdet_seg_96_3_64_3_seed_{seed}",
     "EffDet-Seg (96/3/32/1)": "effdet_seg_96_3_32_1_seed_{seed}",
 }
 
